@@ -189,7 +189,7 @@ export function NameCell({row,program=false}:{row:DossierRow;program?:boolean}){
 }
 function CoupleIntakeMenu({register}:{register:(kind:Kind)=>void}){
   return <DropdownMenu>
-    <DropdownMenuTrigger render={<Button/>}><IconPlus aria-hidden/> Inscrire un couple <IconChevronDown aria-hidden/></DropdownMenuTrigger>
+    <DropdownMenuTrigger render={<Button/>}><IconPlus data-icon="inline-start" className="hidden min-[360px]:block" aria-hidden/> Inscrire un couple <IconChevronDown data-icon="inline-end" aria-hidden/></DropdownMenuTrigger>
     <DropdownMenuContent className="w-max max-w-[calc(100vw-2rem)]">
       <DropdownMenuItem className="px-3 whitespace-nowrap" onClick={()=>register("fiances")}>{programs.fiances}</DropdownMenuItem>
       <DropdownMenuItem className="px-3 whitespace-nowrap" onClick={()=>register("regularisation")}>{programs.regularisation}</DropdownMenuItem>
@@ -227,7 +227,7 @@ function Formations({cases,allCases,register}:{cases:DossierRow[];allCases:boole
   const [filter,setFilter]=useQueryState("parcours",parseAsStringEnum(["fiances","regularisation"]));
   const rows=cases.filter(row=>row.kind!=="enfants"&&(!filter||row.kind===filter));
   return <><header className="page-heading"><div><h1>Formations</h1></div>
-    <div className="actions"><CoupleIntakeMenu register={register}/><Link href={directoryPath} className={cn(buttonVariants({variant:"outline"}),"min-h-11 md:min-h-8")}>Familles</Link></div></header>
+    <div className="actions shrink-0 flex-nowrap gap-x-2 sm:gap-x-3"><CoupleIntakeMenu register={register}/><Link href={directoryPath} className={cn(buttonVariants({variant:"outline"}),"min-h-11 md:min-h-8")}>Familles</Link></div></header>
     <Card className="panel"><div className="heading items-center"><h2>{allCases?"Tous les dossiers":"Dossiers suivis"}</h2><div className="w-full sm:w-36">
       <Field label="Parcours"><FormSelect value={filter??""}
         onValueChange={value=>void setFilter(value==="fiances"||value==="regularisation"?value:null)}
