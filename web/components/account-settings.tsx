@@ -11,7 +11,7 @@ import {FieldLabel} from "./ui/field";
 import {Input} from "./ui/input";
 import {Switch} from "./ui/switch";
 
-type AccountSheetProps={close:()=>void;saved:()=>Promise<void>};
+type AccountDialogProps={close:()=>void;saved:()=>Promise<void>};
 export const teamAccountLabel=({name,email}:TeamPerson)=>email?`${name} · ${email}`:name;
 
 const newPasswordInput={
@@ -22,7 +22,7 @@ const newPasswordInput={
   required:true,
 };
 
-export function ProfileNameSheet({name,close,saved}:AccountSheetProps&{name:string}){
+export function ProfileNameDialog({name,close,saved}:AccountDialogProps&{name:string}){
   return <EditorDialog title="Modifier mon nom" description="Mon compte" close={close}>
     <DataForm label="Enregistrer mon nom" onSubmit={async form=>{
       await api("/equipe/nom",{name:text(form,"name").trim()});
@@ -34,7 +34,7 @@ export function ProfileNameSheet({name,close,saved}:AccountSheetProps&{name:stri
   </EditorDialog>;
 }
 
-export function PasswordChangeSheet({close,saved}:AccountSheetProps){
+export function PasswordChangeDialog({close,saved}:AccountDialogProps){
   return <EditorDialog title="Changer le mot de passe" description="Mon compte" close={close}>
     <DataForm label="Enregistrer le mot de passe" onSubmit={async form=>{
       const newPassword=text(form,"newPassword");
@@ -53,7 +53,7 @@ export function PasswordChangeSheet({close,saved}:AccountSheetProps){
   </EditorDialog>;
 }
 
-export function CollaboratorAccountSheet({close,saved}:AccountSheetProps){
+export function CollaboratorAccountDialog({close,saved}:AccountDialogProps){
   return <EditorDialog title="Créer un compte collaborateur" description="Comptes de l’équipe" close={close}>
     <DataForm label="Créer le compte" onSubmit={async form=>{
       await api("/equipe/compte",{name:text(form,"name"),email:text(form,"email"),password:text(form,"password")});
@@ -67,11 +67,11 @@ export function CollaboratorAccountSheet({close,saved}:AccountSheetProps){
   </EditorDialog>;
 }
 
-export function TeamPermissionsSheet({people,close,saved}:AccountSheetProps&{people:TeamPerson[]}){
+export function TeamPermissionsDialog({people,close,saved}:AccountDialogProps&{people:TeamPerson[]}){
   const [selection,setSelection]=useState<{target:number;pastoral:boolean}|null>(null);
   const switchId=useId(),descriptionId=useId();
   const collaborators=people.filter(person=>!person.director);
-  return <EditorDialog title="Habilitations de l’équipe" description="Comptes de l’équipe" close={close}>
+  return <EditorDialog title="Droits des collaborateurs" description="Décisions pastorales" close={close}>
     <div className="stack">
       {collaborators.length?<Field label="Collaborateur">
         <FormSelect value={selection?String(selection.target):null}
@@ -80,7 +80,7 @@ export function TeamPermissionsSheet({people,close,saved}:AccountSheetProps&{peo
             const person=collaborators.find(item=>String(item.id)===value);
             setSelection(person?{target:person.id,pastoral:!!person.pastoral}:null);
           }}/>
-      </Field>:<p className="footnote">Créez un compte collaborateur pour lui attribuer une habilitation.</p>}
+      </Field>:<p className="footnote">Créez d’abord un compte pour le collaborateur à habiliter.</p>}
       {selection&&<DataForm label="Enregistrer l’habilitation" onSubmit={async()=>{
         await api("/equipe/habilitation",selection);
         await saved();

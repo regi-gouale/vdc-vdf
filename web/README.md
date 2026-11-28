@@ -30,9 +30,9 @@ Pour lancer un aperçu interactif, créer `.dev.vars` avec `BETTER_AUTH_URL=http
 
 ## Gérer les accès de l’équipe
 
-Le responsable crée des comptes collaborateurs dans **Paramètres → Comptes de l’équipe** avec une adresse e-mail et un mot de passe initial. Chaque membre peut ensuite changer son propre mot de passe dans **Paramètres → Mon compte**. Le changement ferme les autres sessions du compte.
+Le responsable crée des comptes collaborateurs dans **Paramètres → Administration de l’équipe → Créer un compte** avec une adresse e-mail et un mot de passe initial. Chaque membre peut ensuite changer son mot de passe dans **Paramètres → Mon compte**. Le changement ferme les autres sessions du compte.
 
-Dans **Comptes de l’équipe → Habilitations**, le responsable autorise un collaborateur à consigner les décisions pastorales et à confirmer les dates de bénédiction sur ses dossiers. Dans **Administration → Inscriptions**, il désigne séparément les référents d’EP1MR, d’EP1MT et de la présentation des enfants. Les référents EP1MR et EP1MT doivent être habilités. Avant de retirer cette habilitation, réaffecter ou fermer chaque formulaire mariage confié à cette personne.
+Dans **Administration de l’équipe → Droits des collaborateurs**, le responsable autorise un collaborateur à consigner les décisions pastorales et à confirmer les dates de bénédiction sur ses dossiers. Dans **Réception des inscriptions**, il désigne séparément les référents d’EP1MR, d’EP1MT et de la présentation des enfants. Les référents EP1MR et EP1MT doivent être habilités. Avant de retirer cette habilitation, réaffecter ou fermer chaque formulaire mariage confié à cette personne.
 
 ## Préparer la livraison
 

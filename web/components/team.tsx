@@ -1,28 +1,25 @@
 "use client";
-import {useState} from "react";
-import Link from "next/link";
+import {useId,useState,type ReactNode} from "react";
 import {parseAsStringEnum,useQueryState} from "nuqs";
-import {IconArrowLeft,IconCamera} from "@tabler/icons-react";
+import {IconArrowLeft,IconCake,IconCamera,IconChevronRight,IconInbox,IconLock,IconShieldCheck,IconSitemap,IconUser,IconUserPlus} from "@tabler/icons-react";
 import {addMonths,format,isValid,parse} from "date-fns";
 import {fr} from "date-fns/locale/fr";
 import {api} from "@/lib/api";
-import {poles,roles} from "@/lib/domain";
-import {profilePhotoPath} from "@/lib/profile-photo";
-import {cn} from "@/lib/utils";
+import {poles,roles,today} from "@/lib/domain";
 import type {Member} from "@/lib/types";
 import {DataForm,Field,FormSelect,text} from "./forms";
 import {Checkbox} from "./ui/checkbox";
-import {Button,buttonVariants} from "./ui/button";
+import {Button} from "./ui/button";
 import {Card} from "./ui/card";
 import {EditorDialog} from "./editor-dialog";
-import {CollaboratorAccountSheet,PasswordChangeSheet,ProfileNameSheet,TeamPermissionsSheet,teamAccountLabel} from "./account-settings";
+import {CollaboratorAccountDialog,PasswordChangeDialog,ProfileNameDialog,TeamPermissionsDialog,teamAccountLabel} from "./account-settings";
 import {MemberAvatar} from "./member-avatar";
 import {ProfilePhotoEditor} from "./profile-photo-editor";
 import {BirthdayList,type TeamData} from "./workspace";
 
 const administrationPanels=["delegation","reception"] as const;
 type AdministrationPanel=(typeof administrationPanels)[number];
-type SettingsPanel=AdministrationPanel|"nom"|"mot-de-passe"|"compte"|"habilitation";
+type SettingsPanel=AdministrationPanel|"nom"|"photo"|"anniversaire"|"mot-de-passe"|"compte"|"habilitation";
 type Panel="anniversaire"|"organigramme"|"photo"|AdministrationPanel;
 const birthdayReference=new Date(2000,0,1);
 const emptyDateOption={value:"",label:"Choisir…"};
@@ -32,16 +29,43 @@ const monthOptions=[emptyDateOption,...Array.from({length:12},(_,i)=>({
 }))];
 const roleOptions=[{value:"",label:"Aucune affectation"},...roles.map(role=>({value:role,label:role}))];
 const closedIntake={value:"",label:"Inscriptions fermées"};
+
+function birthdayText(day:number|null,month:number|null){
+  if(!day||!month)return "";
+  const date=parse(`${day}/${month}`,"d/M",birthdayReference);
+  return isValid(date)?format(date,"d MMMM",{locale:fr}):"";
+}
+
+function BirthdayEditor({member,saved}:{member:Member;saved:()=>Promise<void>}){
+  const [day,setDay]=useState(member.birth_day);
+  const [month,setMonth]=useState(member.birth_month);
+  const [share,setShare]=useState(!!member.show_birthday);
+  const birthday=birthdayText(day,month);
+  return <DataForm label="Enregistrer l’anniversaire" onSubmit={async()=>{
+    await api("/equipe/anniversaire",{day,month,share});
+    await saved();
+  }}>
+    <div className="form-grid">
+      <Field label="Jour"><FormSelect value={String(day??"")} onValueChange={value=>setDay(Number(value)||null)} options={dayOptions}/></Field>
+      <Field label="Mois"><FormSelect value={String(month??"")} onValueChange={value=>setMonth(Number(value)||null)} options={monthOptions}/></Field>
+    </div>
+    <label className="radio-line"><Checkbox checked={share} onCheckedChange={setShare}/>Partager le jour et le mois avec l’équipe</label>
+    {share&&birthday&&<p className="notice"><strong>Aperçu pour l’équipe</strong><br/>{member.name} · {birthday}</p>}
+  </DataForm>;
+}
+
 export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:()=>Promise<void>}){
   const [panel,setPanel]=useQueryState("ouvrir",parseAsStringEnum<Panel>(["anniversaire","organigramme","photo",...administrationPanels]));
   const [target,setTarget]=useState<number>();
-  const [photoMessage,setPhotoMessage]=useState("");
-  const [day,setDay]=useState(member.birth_day),[month,setMonth]=useState(member.birth_month),[share,setShare]=useState(!!member.show_birthday);
-  const birthday=day&&month?parse(`${day}/${month}`,"d/M",birthdayReference):null;
-  const set=(value:Panel)=>{setTarget(undefined);setPhotoMessage("");if(value==="anniversaire"){setDay(member.birth_day);setMonth(member.birth_month);setShare(!!member.show_birthday);}void setPanel(value);};
+  const [message,setMessage]=useState("");
+  const set=(value:Panel)=>{setTarget(undefined);setMessage("");void setPanel(value);};
   const current=data.people.find(p=>p.id===target);
   const profile=data.people.find(p=>p.id===member.id);
-  const change=async(op:"anniversaire"|"organigramme",body:unknown)=>{await api(`/equipe/${op}`,body);await refresh();await setPanel(null);};
+  const finish=async(status:string)=>{
+    await refresh().catch(()=>{status+=" Actualisez la page pour voir vos changements.";});
+    await setPanel(null);
+    setMessage(status);
+  };
   const visible=panel==="photo"&&profile||panel==="anniversaire"||panel==="organigramme"&&data.manage;
   const heading=panel==="photo"?"Ma photo":panel==="anniversaire"?"Mon anniversaire":current?.name??"Modifier l’organigramme";
   return <>
@@ -49,7 +73,7 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
       <Button variant="outline" onClick={()=>set("photo")}><IconCamera aria-hidden/> Ma photo</Button>
       <Button variant="outline" onClick={()=>set("anniversaire")}>Mon anniversaire</Button>
     </div></header>
-    <div role="status" className={photoMessage?undefined:"sr-only"}>{photoMessage&&<p className="notice">{photoMessage}</p>}</div>
+    <div role="status" className={message?undefined:"sr-only"}>{message&&<p className="notice">{message}</p>}</div>
     <div className="split-grid"><Card className="panel">
       <div className="heading items-center"><h2>Organigramme</h2>{data.manage&&<Button variant="outline" onClick={()=>set("organigramme")}>Modifier l’organigramme</Button>}</div>
       <dl className="form-grid rounded-xl bg-muted p-3 sm:p-4">
@@ -71,17 +95,12 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
       </Card>
     </div></div>
     {panel&&visible&&<EditorDialog title={heading} description={panel==="photo"||panel==="anniversaire"?member.name:"Équipe"} close={()=>void setPanel(null)}>
-      {panel==="photo"&&profile&&<ProfilePhotoEditor person={profile} saved={async message=>{
-        await refresh();await setPanel(null);setPhotoMessage(message);
-      }}/>}
-      {panel==="anniversaire"&&<DataForm onSubmit={()=>change(panel,{day,month,share})}>
-        <div className="form-grid"><Field label="Jour"><FormSelect value={String(day??"")} onValueChange={value=>setDay(Number(value)||null)} options={dayOptions}/></Field>
-        <Field label="Mois"><FormSelect value={String(month??"")} onValueChange={value=>setMonth(Number(value)||null)} options={monthOptions}/></Field></div>
-        <label className="radio-line"><Checkbox checked={share} onCheckedChange={setShare}/>Partager le jour et le mois avec l’équipe</label>
-        {share&&birthday&&isValid(birthday)&&<p className="notice"><strong>Aperçu pour l’équipe</strong><br/>{member.name} · {format(birthday,"d MMMM",{locale:fr})}</p>}</DataForm>}
-      {panel==="organigramme"&&(current?<DataForm key={current.id} label="Enregistrer les affectations" onSubmit={form=>change(panel,{
-        target:current.id,assignments:poles.flatMap((pole,i)=>text(form,"pole"+i)?[{pole,role:text(form,"pole"+i)}]:[]),
-      })}>
+      {panel==="photo"&&profile&&<ProfilePhotoEditor person={profile} saved={finish}/>}
+      {panel==="anniversaire"&&<BirthdayEditor member={member} saved={()=>finish("Anniversaire enregistré.")}/>}
+      {panel==="organigramme"&&(current?<DataForm key={current.id} label="Enregistrer les affectations" onSubmit={async form=>{
+        await api("/equipe/organigramme",{target:current.id,assignments:poles.flatMap((pole,i)=>text(form,"pole"+i)?[{pole,role:text(form,"pole"+i)}]:[])});
+        await finish("Affectations enregistrées.");
+      }}>
         <Button type="button" variant="link" className="w-fit px-0" onClick={()=>setTarget(undefined)}><IconArrowLeft aria-hidden/> Retour aux membres</Button>
         <h3>Affectations dans l’équipe</h3>{poles.map((pole,i)=><Field key={pole} label={pole}><FormSelect name={"pole"+i} defaultValue={data.assignments.find(row=>row.member_id===current.id&&row.pole===pole)?.role??""} options={roleOptions}/></Field>)}</DataForm>:
         <ul className="history">{data.people.map(person=><li key={person.id}>
@@ -90,70 +109,93 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
         </li>)}</ul>)}
     </EditorDialog>}
     {!!member.director&&(panel==="delegation"||panel==="reception")&&
-      <AdministrationSheet panel={panel} data={data} save={async()=>{await refresh();await setPanel(null);}} close={()=>void setPanel(null)}/>}
+      <AdministrationDialog panel={panel} data={data} save={()=>finish("Paramètres enregistrés.")} close={()=>void setPanel(null)}/>}
   </>;
 }
 
 export function TeamSettings({data,member,refresh}:{data:TeamData;member:Member;refresh:()=>Promise<void>}){
-  const [panel,setPanel]=useQueryState("ouvrir",parseAsStringEnum<SettingsPanel>(["nom","mot-de-passe","compte","habilitation",...administrationPanels]));
-  const [saved,setSaved]=useState("");
-  const open=(value:SettingsPanel)=>{setSaved("");void setPanel(value);};
+  const [panel,setPanel]=useQueryState("ouvrir",parseAsStringEnum<SettingsPanel>(["nom","photo","anniversaire","mot-de-passe","compte","habilitation",...administrationPanels]));
+  const [saved,setSaved]=useState<{panel:SettingsPanel;message:string}>();
+  const open=(value:SettingsPanel)=>{setSaved(undefined);void setPanel(value);};
   const close=()=>void setPanel(null);
-  const finish=async(message:string)=>{await setPanel(null);setSaved(message);};
-  const refreshAndFinish=async(message:string)=>{
-    const status=await refresh().then(
-      ()=>message,
-      ()=>message+" Actualisez les paramètres pour afficher les changements.",
-    );
-    await finish(status);
+  const finish=async(message:string,reload=true)=>{
+    if(!panel)return;
+    if(reload)await refresh().catch(()=>{message+=" Actualisez la page pour voir vos changements.";});
+    await setPanel(null);
+    setSaved({panel,message});
   };
-  const profileLinkClass=cn(buttonVariants({variant:"outline"}),"min-h-11 md:min-h-8");
-  return <>
+  const profile=data.people.find(person=>person.id===member.id)??{...member,photo_version:null};
+  const birthday=birthdayText(member.birth_day,member.birth_month);
+  const deputy=data.people.find(person=>person.deputy);
+  const pastoralCount=data.people.filter(person=>person.pastoral&&!person.director).length;
+  const currentDay=today();
+  const openCeremony=data.ceremonies.some(event=>event.open&&event.day>=currentDay);
+  const openForms=[data.config?.fiances_intake,data.config?.regularisation_intake,
+    openCeremony&&data.config?.child_intake].filter(Boolean).length;
+  const row=(key:SettingsPanel,title:string,icon:ReactNode,value?:string)=><SettingsRow
+    title={title} icon={icon} value={value} open={()=>open(key)} feedback={saved?.panel===key?saved.message:undefined}/>;
+
+  return <div className="grid w-full max-w-3xl gap-7" data-page="settings">
     <h1>Paramètres</h1>
-    <div className="split-grid equal">
-      <Card className="panel">
-        <h2>Mon profil</h2>
-        <p className="footnote">Choisissez les informations à partager avec les membres de l’équipe.</p>
-        <div className="actions">
-          <Link className={profileLinkClass} href={profilePhotoPath}>Ma photo</Link>
-          <Link className={profileLinkClass} href="/equipe/?ouvrir=anniversaire">Mon anniversaire</Link>
-        </div>
-      </Card>
-      <Card className="panel">
-        <h2>Mon compte</h2>
-        <p className="min-w-0 wrap-anywhere text-sm">{member.name}</p>
-        <div className="actions">
-          <Button variant="outline" aria-label="Modifier mon nom" onClick={()=>open("nom")}>Mon nom</Button>
-          <Button variant="outline" aria-label="Changer le mot de passe" onClick={()=>open("mot-de-passe")}>Mot de passe</Button>
-        </div>
-      </Card>
-      {!!member.director&&<Card className="panel">
-        <h2>Administration</h2>
-        <div className="actions">
-          <Button variant="outline" aria-label="Gérer la délégation" onClick={()=>open("delegation")}>Délégation</Button>
-          <Button variant="outline" aria-label="Réception des inscriptions" onClick={()=>open("reception")}>Inscriptions</Button>
-        </div>
-      </Card>}
-      {!!member.director&&<Card className="panel">
-        <h2>Comptes de l’équipe</h2>
-        <div className="actions">
-          <Button aria-label="Créer un compte" onClick={()=>open("compte")}>Créer</Button>
-          <Button variant="outline" onClick={()=>open("habilitation")}>Habilitations</Button>
-        </div>
-      </Card>}
-    </div>
-    <p role="status" className={saved?"notice":"sr-only"}>{saved}</p>
-    {panel==="nom"&&<ProfileNameSheet name={member.name} close={close} saved={()=>refreshAndFinish("Nom modifié.")}/>}
-    {panel==="mot-de-passe"&&<PasswordChangeSheet close={close} saved={()=>finish("Mot de passe modifié.")}/>}
-    {!!member.director&&panel==="compte"&&<CollaboratorAccountSheet close={close} saved={()=>refreshAndFinish("Compte collaborateur créé.")}/>}
-    {!!member.director&&panel==="habilitation"&&<TeamPermissionsSheet people={data.people} close={close}
-      saved={()=>refreshAndFinish("Habilitation enregistrée.")}/>}
-    {!!member.director&&(panel==="delegation"||panel==="reception")&&<AdministrationSheet panel={panel} data={data}
-      save={async()=>{await refresh();await finish("Paramètres enregistrés.");}} close={close}/>}
-  </>;
+    <SettingsGroup title="Mon compte">
+      {row("nom","Modifier mon nom",<IconUser/>,member.name)}
+      {row("photo","Photo de profil",<MemberAvatar person={profile} className="size-6"/>,profile.photo_version?"Photo ajoutée":"Aucune photo")}
+      {row("anniversaire","Mon anniversaire",<IconCake/>,birthday?`${birthday} · ${member.show_birthday?"Partagé":"Privé"}`:"À renseigner")}
+      {row("mot-de-passe","Changer le mot de passe",<IconLock/>)}
+    </SettingsGroup>
+    {!!member.director&&<SettingsGroup title="Administration de l’équipe">
+      {row("reception","Réception des inscriptions",<IconInbox/>,`${openForms}/3 formulaires ouverts`)}
+      {row("compte","Créer un compte",<IconUserPlus/>)}
+      {row("habilitation","Droits des collaborateurs",<IconShieldCheck/>,pastoralCount
+        ?`${pastoralCount} ${pastoralCount===1?"compte habilité":"comptes habilités"} aux décisions pastorales`:"Aucun droit pastoral attribué")}
+      {row("delegation","Adjoint et délégation",<IconSitemap/>,deputy
+        ?`${deputy.name} · ${data.config?.delegate?"Organigramme délégué":"Lecture seule"}`:"Aucun adjoint désigné")}
+    </SettingsGroup>}
+    {panel==="nom"&&<ProfileNameDialog name={member.name} close={close} saved={()=>finish("Nom modifié.")}/>}
+    {panel==="photo"&&<EditorDialog title="Photo de profil" description="Mon compte" close={close}>
+      <ProfilePhotoEditor person={profile} saved={finish}/>
+    </EditorDialog>}
+    {panel==="anniversaire"&&<EditorDialog title="Mon anniversaire" description="Mon compte" close={close}>
+      <BirthdayEditor member={member} saved={()=>finish("Anniversaire enregistré.")}/>
+    </EditorDialog>}
+    {panel==="mot-de-passe"&&<PasswordChangeDialog close={close} saved={()=>finish("Mot de passe modifié.",false)}/>}
+    {!!member.director&&panel==="compte"&&<CollaboratorAccountDialog close={close} saved={()=>finish("Compte collaborateur créé.")}/>}
+    {!!member.director&&panel==="habilitation"&&<TeamPermissionsDialog people={data.people} close={close}
+      saved={()=>finish("Habilitation enregistrée.")}/>}
+    {!!member.director&&(panel==="delegation"||panel==="reception")&&<AdministrationDialog panel={panel} data={data}
+      save={()=>finish("Paramètres enregistrés.")} close={close}/>}
+  </div>;
 }
 
-function AdministrationSheet({panel,data,save,close}:{
+function SettingsGroup({title,children}:{title:string;children:ReactNode}){
+  const id=useId();
+  return <section className="grid min-w-0 gap-2.5" aria-labelledby={id}>
+    <h2 id={id} className="text-base">{title}</h2>
+    <Card className="gap-0 rounded-2xl border border-border p-1 shadow-none ring-0">
+      <ul className="divide-y divide-border">{children}</ul>
+    </Card>
+  </section>;
+}
+
+function SettingsRow({title,value,icon,open,feedback}:{
+  title:string;value?:string;icon:ReactNode;open:()=>void;feedback?:string;
+}){
+  return <li className="min-w-0">
+    <Button type="button" variant="ghost" aria-haspopup="dialog"
+      className="h-auto min-h-13 w-full justify-start gap-2.5 rounded-lg px-2.5 py-2 text-left focus-visible:ring-inset sm:gap-3 sm:px-3" onClick={open}>
+      <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">{icon}</span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+        <span className="font-medium">{title}</span>
+        {value&&<span data-slot="setting-description"
+          className="min-w-0 text-sm font-normal wrap-anywhere whitespace-normal text-muted-foreground sm:text-right">{value}</span>}
+      </span>
+      <IconChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground"/>
+    </Button>
+    <p role="status" className={feedback?"px-3 pb-2 text-sm text-foreground sm:pl-14":"sr-only"}>{feedback}</p>
+  </li>;
+}
+
+function AdministrationDialog({panel,data,save,close}:{
   panel:AdministrationPanel;data:TeamData;save:()=>Promise<void>;close:()=>void;
 }){
   const peopleOptions=data.people.map(person=>({value:String(person.id),label:teamAccountLabel(person),director:person.director,pastoral:person.pastoral}));
@@ -175,7 +217,7 @@ function AdministrationSheet({panel,data,save,close}:{
         options={marriageOptions}/></Field>
       <Field label="Présentation des enfants"><FormSelect name="children" defaultValue={String(data.config?.child_intake??"")}
         options={[closedIntake,...peopleOptions]}/></Field>
-      <p className="footnote">Les référents EP1MR et EP1MT doivent pouvoir consigner les décisions pastorales. Les inscriptions enfants demandent aussi une cérémonie à venir ouverte aux inscriptions.</p>
+      <p className="footnote">Choisir un référent habilité ouvre EP1MR ou EP1MT. Pour la présentation des enfants, il faut aussi une cérémonie à venir ouverte aux inscriptions.</p>
     </DataForm>}
   </EditorDialog>;
 }

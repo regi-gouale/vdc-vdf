@@ -41,7 +41,7 @@ export function DataForm({children,onSubmit,label="Enregistrer",submitName,pendi
 }
 export function Field({label,children}:{label:string;children:ReactElement<{id?:string}>}){
   const id=useId();
-  return <UiField className="gap-2"><FieldLabel htmlFor={id} id={`${id}-label`}>{label.replace(/ \*$/,"\u00a0*")}</FieldLabel>{cloneElement(children,{id})}</UiField>;
+  return <UiField className="min-w-0 gap-2"><FieldLabel htmlFor={id} id={`${id}-label`}>{label.replace(/ \*$/,"\u00a0*")}</FieldLabel>{cloneElement(children,{id})}</UiField>;
 }
 type FormSelectProps={
   id?:string;

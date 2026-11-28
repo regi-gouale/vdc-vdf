@@ -20,6 +20,7 @@ export async function verifyBrowser(base,password) {
       writeText:async value=>{window.copiedFormUrl=value;},
     }});
   });
+  let auditedViews=0;
   const audit = async (page, name) => {
     if (screenshotDir) {
       mkdirSync(screenshotDir,{recursive:true});
@@ -39,7 +40,7 @@ export async function verifyBrowser(base,password) {
         const bounds=control.getBoundingClientRect();
         const walker=document.createTreeWalker(control,NodeFilter.SHOW_TEXT);
         for(let node=walker.nextNode();node;node=walker.nextNode()){
-          if(!node.textContent.trim()||node.parentElement.closest('svg,.sr-only,[aria-hidden="true"]'))continue;
+          if(!node.textContent.trim()||node.parentElement.closest('svg,.sr-only,[aria-hidden="true"],[data-slot="setting-description"]'))continue;
           const range=document.createRange();
           range.selectNodeContents(node);
           const rects=range.getClientRects();
@@ -51,6 +52,11 @@ export async function verifyBrowser(base,password) {
       return broken;
     });
     assert.deepEqual(wrappedActions,[],name+" contient des libellés coupés");
+    auditedViews++;
+  };
+  const checkDialogWidth=async(dialog)=>{
+    const fits=await dialog.locator('[data-slot="dialog-body"]').evaluate(body=>body.scrollWidth<=body.clientWidth);
+    assert.ok(fits,"Le contenu du dialogue tient dans la largeur disponible.");
   };
   const signIn=async(page,member,destination="/connexion/",secret=password)=>{
     await page.goto(base+destination);
@@ -186,8 +192,8 @@ export async function verifyBrowser(base,password) {
     await checkActionRows(desktop,3);
     await footerNavigation.getByRole("link",{name:"Paramètres"}).click();
     await desktop.getByRole("heading",{name:"Paramètres",exact:true}).waitFor();
-    await desktop.getByRole("link",{name:"Mon anniversaire",exact:true}).waitFor();
-    assert.equal(await desktop.getByRole("heading",{name:"Administration"}).count(),0);
+    await desktop.getByRole("button",{name:/^Mon anniversaire/}).waitFor();
+    assert.equal(await desktop.getByRole("heading",{name:"Administration de l’équipe"}).count(),0);
     await mainNavigation.getByRole("link",{name:"Accueil"}).click();
     await desktop.getByRole("button",{name:"Inscrire un couple"}).click();
     await desktop.getByRole("menuitem",{name:/Formation des fiancés/}).click();
@@ -617,11 +623,13 @@ export async function verifyBrowser(base,password) {
     await admin.getByRole("tab",{name:"Liste du jour J"}).click();
     await admin.getByRole("button",{name:"Enregistrer le pointage",exact:true}).waitFor();
     await admin.getByRole("navigation",{name:"Navigation secondaire"}).getByRole("link",{name:"Paramètres"}).click();
-    await admin.getByRole("button",{name:"Gérer la délégation"}).waitFor();
-    await checkActionRows(admin,4);
+    const deputySettings=admin.getByRole("button",{name:"Adjoint et délégation"});
+    await deputySettings.waitFor();
+    await audit(admin,"21-parametres-bureau");
     await admin.setViewportSize({width:320,height:740});
-    await checkActionRows(admin,4);
-    await admin.getByRole("button",{name:"Gérer la délégation"}).click();
+    await audit(admin,"22-parametres-responsable-mobile");
+    assert.equal(await admin.getByRole("region",{name:"Administration de l’équipe"}).getByRole("button").count(),4);
+    await deputySettings.click();
     const delegation=admin.getByRole("dialog",{name:"Délégation de l’organigramme"});
     await delegation.getByRole("combobox",{name:"Adjoint"}).waitFor();
     await delegation.getByRole("button",{name:"Fermer"}).click();
@@ -629,6 +637,7 @@ export async function verifyBrowser(base,password) {
     const reception=admin.getByRole("dialog",{name:"Réception des inscriptions"});
     await reception.getByRole("combobox",{name:"Formation des fiancés · EP1MR"}).waitFor();
     await reception.getByRole("combobox",{name:"Régularisation · EP1MT"}).waitFor();
+    await checkDialogWidth(reception);
     await reception.getByRole("button",{name:"Enregistrer",exact:true}).click();
     await admin.getByText("Paramètres enregistrés.",{exact:true}).waitFor();
     await admin.goto(base+"/enfants/");
@@ -709,15 +718,18 @@ export async function verifyBrowser(base,password) {
     await accountSheet.getByRole("button",{name:"Créer le compte",exact:true}).click();
     await admin.getByRole("status").filter({hasText:/^Compte collaborateur créé\.$/}).waitFor();
 
-    await admin.getByRole("button",{name:"Habilitations",exact:true}).click();
-    const permissions=admin.getByRole("dialog",{name:"Habilitations de l’équipe"});
+    await admin.getByRole("button",{name:/^Droits des collaborateurs/}).click();
+    const permissions=admin.getByRole("dialog",{name:"Droits des collaborateurs"});
+    await audit(admin,"23-habilitations-sans-selection");
     await permissions.getByRole("combobox",{name:"Collaborateur"}).click();
     await admin.getByRole("listbox",{name:"Collaborateur"}).waitFor();
     await admin.getByRole("option",{name:`Collaboration interface · ${email}`,exact:true}).click();
+    await admin.locator('[data-slot="select-content"]:visible').waitFor({state:"hidden"});
     const pastoral=permissions.getByRole("switch",{name:"Consigner les décisions pastorales",exact:true});
     await pastoral.waitFor();
     assert.equal(await pastoral.getAttribute("aria-checked"),"false");
     await pastoral.click();
+    await checkDialogWidth(permissions);
     await audit(admin,"19-habilitations-mobile");
     await permissions.getByRole("button",{name:"Enregistrer l’habilitation",exact:true}).click();
     await admin.getByRole("status").filter({hasText:/^Habilitation enregistrée\.$/}).waitFor();
@@ -773,9 +785,27 @@ export async function verifyBrowser(base,password) {
     const changePassword=collaborator.getByRole("button",{name:"Changer le mot de passe",exact:true});
     await changePassword.waitFor();
     assert.equal(await collaborator.getByRole("button",{name:"Créer un compte",exact:true}).count(),0);
-    assert.equal(await collaborator.getByRole("button",{name:"Habilitations",exact:true}).count(),0);
-    await checkActionRows(collaborator,2);
-    await collaborator.getByRole("button",{name:"Modifier mon nom",exact:true}).click();
+    assert.equal(await collaborator.getByRole("button",{name:/^Droits des collaborateurs/}).count(),0);
+    await audit(collaborator,"24-parametres-collaborateur-mobile");
+    const changePhoto=collaborator.getByRole("button",{name:/^Photo de profil/});
+    await changePhoto.click();
+    const profilePhoto=collaborator.getByRole("dialog",{name:"Photo de profil",exact:true});
+    await profilePhoto.getByLabel("Choisir une photo").setInputFiles(file);
+    await profilePhoto.getByRole("button",{name:"Enregistrer la photo"}).click();
+    await changePhoto.getByText("Photo ajoutée",{exact:true}).waitFor();
+    assert.equal(new URL(collaborator.url()).pathname,"/parametres/");
+    const birthdaySetting=collaborator.getByRole("button",{name:/^Mon anniversaire/});
+    await birthdaySetting.click();
+    const birthdayDialog=collaborator.getByRole("dialog",{name:"Mon anniversaire",exact:true});
+    for(const [label,value] of [["Jour","5"],["Mois","mars"]]){
+      await birthdayDialog.getByRole("combobox",{name:label,exact:true}).click();
+      await collaborator.getByRole("listbox",{name:label,exact:true}).getByRole("option",{name:value,exact:true}).click();
+      await collaborator.locator('[data-slot="select-content"]:visible').waitFor({state:"hidden"});
+    }
+    await birthdayDialog.getByRole("button",{name:"Enregistrer l’anniversaire",exact:true}).click();
+    await birthdaySetting.getByText("5 mars · Privé",{exact:true}).waitFor();
+    assert.equal(new URL(collaborator.url()).pathname,"/parametres/");
+    await collaborator.getByRole("button",{name:/^Modifier mon nom/}).click();
     const nameSheet=collaborator.getByRole("dialog",{name:"Modifier mon nom"});
     const nameField=nameSheet.getByRole("textbox",{name:"Nom d’affichage"});
     assert.equal(await nameField.inputValue(),"Collaboration interface");
@@ -784,8 +814,7 @@ export async function verifyBrowser(base,password) {
     await audit(collaborator,"20-nom-affichage-mobile");
     await nameSheet.getByRole("button",{name:"Enregistrer mon nom",exact:true}).click();
     await collaborator.getByRole("status").filter({hasText:/^Nom modifié\.$/}).waitFor();
-    await collaborator.locator('[data-slot="card"]').filter({has:collaborator.getByRole("heading",{name:"Mon compte"})})
-      .getByText(newName,{exact:true}).waitFor();
+    await collaborator.getByRole("region",{name:"Mon compte"}).getByText(newName,{exact:true}).waitFor();
     const renamedDetail=await (await collaborator.request.get(base+"/api/vdc/dossiers/"+receivedCase.id)).json();
     assert.equal(renamedDetail.ref_name,newName);
     await changePassword.click();
@@ -798,6 +827,7 @@ export async function verifyBrowser(base,password) {
     const savePassword=passwordSheet.getByRole("button",{name:"Enregistrer le mot de passe",exact:true});
     await savePassword.click();
     await passwordSheet.getByRole("alert").getByText("Les nouveaux mots de passe ne correspondent pas.",{exact:true}).waitFor();
+    await audit(collaborator,"25-erreur-mot-de-passe-mobile");
     await confirmation.fill(newPassword);
     await savePassword.click();
     await collaborator.getByRole("status").filter({hasText:/^Mot de passe modifié\.$/}).waitFor();
@@ -808,7 +838,7 @@ export async function verifyBrowser(base,password) {
     await signIn(freshLogin,email,"/connexion/",newPassword);
     await freshLogin.close();
     assert.deepEqual(errors,[]);
-    console.log("Navigateur : navigation, droits, inscriptions, cérémonies, notes, pointage, impression, comptes et habilitations. Aucun écart axe sur vingt vues.");
+    console.log(`Navigateur : navigation, droits, inscriptions, cérémonies, notes, pointage, impression, comptes et habilitations. Aucun écart axe sur ${auditedViews} vues.`);
   } catch(error) {
     if(screenshotDir)for(const [i,page] of browser.contexts().flatMap(context=>context.pages()).entries()){
       await page.screenshot({path:join(screenshotDir,`echec-${i}.png`),fullPage:true}).catch(()=>{});
