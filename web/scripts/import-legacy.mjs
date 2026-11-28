@@ -20,6 +20,8 @@ for(const table of tables){
   console.log(`${table} · ${rows.length}`);
 }
 const settings=db.prepare("SELECT marriage_intake,child_intake,delegate FROM settings WHERE id=1").get();
-if(settings)output.push(insert("settings",{id:1,...settings}).replace("INSERT INTO","INSERT OR REPLACE INTO"));
+if(settings)output.push(insert("settings",{
+  id:1,...settings,fiances_intake:settings.marriage_intake,regularisation_intake:settings.marriage_intake,
+}).replace("INSERT INTO","INSERT OR REPLACE INTO"));
 db.close();
 executeSql(output.join("\n")+"\n",target);

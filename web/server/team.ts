@@ -84,12 +84,12 @@ export async function teamUpdate(db:Database,m:Member,op:string,input:Record<str
   if(op==="habilitation"){
     const {target,pastoral}=z.strictObject({target:personId,pastoral:z.boolean()}).parse(input);
     const updated=await execute(db,`UPDATE member SET pastoral=? WHERE id=? AND director=0
-      AND (?=1 OR NOT EXISTS(SELECT 1 FROM settings WHERE id=1 AND marriage_intake=?))
+      AND (?=1 OR NOT EXISTS(SELECT 1 FROM settings WHERE id=1 AND ? IN (fiances_intake,regularisation_intake)))
       RETURNING id`,+pastoral,target,+pastoral,target).first();
     if(updated)return updated;
     if(!await select(db,"SELECT id FROM member WHERE id=? AND director=0",target))
       throw invalid("Sélectionnez un collaborateur de l’équipe.");
-    throw conflict("Choisissez un autre référent mariage ou fermez les inscriptions mariage avant de retirer cette habilitation.");
+    throw conflict("Changez de référent ou fermez chaque formulaire mariage confié à cette personne avant de retirer son habilitation.");
   }
   if(op==="delegation"){
     const {deputy,delegate}=z.object({deputy:personId.nullable(),delegate:z.boolean()}).parse(input);
@@ -100,13 +100,19 @@ export async function teamUpdate(db:Database,m:Member,op:string,input:Record<str
     ]);
   }
   if(op==="reception"){
-    const {marriage,children}=z.object({marriage:personId.nullable(),children:personId.nullable()}).parse(input);
-    const updated=await execute(db,`UPDATE settings SET marriage_intake=?,child_intake=? WHERE id=1
+    const {fiances,regularisation,children}=z.strictObject({
+      fiances:personId.nullable(),regularisation:personId.nullable(),children:personId.nullable(),
+    }).parse(input);
+    // An older deployment can only route marriage forms safely when both use the same recipient.
+    const shared=fiances===regularisation?fiances:null;
+    const updated=await execute(db,`UPDATE settings SET fiances_intake=?,regularisation_intake=?,child_intake=?,marriage_intake=? WHERE id=1
+      AND (? IS NULL OR EXISTS(SELECT 1 FROM member WHERE id=? AND pastoral=1))
       AND (? IS NULL OR EXISTS(SELECT 1 FROM member WHERE id=? AND pastoral=1))
       AND (? IS NULL OR EXISTS(SELECT 1 FROM member WHERE id=?))
-      RETURNING id`,marriage,children,marriage,marriage,children,children).first();
+      RETURNING id`,fiances,regularisation,children,shared,fiances,fiances,regularisation,regularisation,children,children).first();
     if(updated)return updated;
-    if(marriage&&!await select(db,"SELECT id FROM member WHERE id=? AND pastoral=1",marriage)) throw invalid("Le référent mariage doit pouvoir consigner les décisions pastorales.");
+    if(fiances&&!await select(db,"SELECT id FROM member WHERE id=? AND pastoral=1",fiances)) throw invalid("Le référent EP1MR doit pouvoir consigner les décisions pastorales.");
+    if(regularisation&&!await select(db,"SELECT id FROM member WHERE id=? AND pastoral=1",regularisation)) throw invalid("Le référent EP1MT doit pouvoir consigner les décisions pastorales.");
     if(children&&!await select(db,"SELECT id FROM member WHERE id=?",children)) throw invalid("Sélectionnez un référent de présentation.");
     throw conflict("Rechargez les paramètres avant de choisir les référents.");
   }

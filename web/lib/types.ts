@@ -7,7 +7,9 @@ export interface Member {
 export interface Person { id:number; name:string; director:number; deputy:number; pastoral:number }
 export interface TeamPerson extends Person { photo_version:string|null; email?:string }
 export interface Ceremony { id:string; day:string; place:string; open:number }
-export interface Settings { delegate:number; marriage_intake:number|null; child_intake:number|null }
+export interface Settings {
+  delegate:number; fiances_intake:number|null; regularisation_intake:number|null; child_intake:number|null;
+}
 export interface Birthday {name:string; date:string}
 export interface InterviewNote {
   id:string; body:string; created_at:string|null; updated_at:string|null;

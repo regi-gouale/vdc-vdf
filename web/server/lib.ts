@@ -15,7 +15,8 @@ export const invalid = (message:string) => new HttpError(400,message);
 export const select = <T>(db:Database,sql:string,...args:Value[]) => db.prepare(sql).bind(...args).first<T>();
 export const all = async <T>(db:Database,sql:string,...args:Value[]) => (await db.prepare(sql).bind(...args).all<T>()).results;
 export const execute = (db:Database,sql:string,...args:Value[]) => db.prepare(sql).bind(...args);
-export const settings = (db:Database) => select<Settings>(db,"SELECT * FROM settings WHERE id=1");
+export const settings = (db:Database) => select<Settings>(db,
+  "SELECT delegate, fiances_intake, regularisation_intake, child_intake FROM settings WHERE id=1");
 export const log = (db:Database,id:string,actor:number|null,label:string,guard=false) => execute(db,
   `INSERT INTO activity(dossier_id,actor,label) SELECT ?,?,? ${guard?"WHERE changes()=1":""}`,id,actor,label);
 export async function change(db:Database,d:DossierRow & {revision:number},actor:number,label:string,values:Record<string,Value>,before:D1PreparedStatement[]=[]) {

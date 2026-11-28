@@ -147,18 +147,25 @@ function AdministrationSheet({panel,data,save,close}:{
   panel:AdministrationPanel;data:TeamData;save:()=>Promise<void>;close:()=>void;
 }){
   const peopleOptions=data.people.map(person=>({value:String(person.id),label:teamAccountLabel(person),director:person.director,pastoral:person.pastoral}));
+  const marriageOptions=[closedIntake,...peopleOptions.filter(person=>person.pastoral)];
   const submit=async(body:unknown)=>{await api(`/equipe/${panel}`,body);await save();};
   return <EditorSheet title={panel==="delegation"?"Délégation de l’organigramme":"Réception des inscriptions"} description="Paramètres" close={close}>
     {panel==="delegation"?<DataForm label="Enregistrer la délégation" onSubmit={form=>submit({deputy:Number(text(form,"deputy"))||null,delegate:form.has("delegate")})}>
       <Field label="Adjoint"><FormSelect name="deputy" defaultValue={String(data.people.find(p=>p.deputy)?.id??"")}
         options={[{value:"",label:"À pourvoir"},...peopleOptions.filter(person=>!person.director)]}/></Field>
       <label className="radio-line"><Checkbox name="delegate" defaultChecked={!!data.config?.delegate}/>Autoriser l’adjoint à modifier l’organigramme</label>
-    </DataForm>:<DataForm onSubmit={form=>submit({marriage:Number(text(form,"marriage"))||null,children:Number(text(form,"children"))||null})}>
-      <Field label="EP1MR et EP1MT"><FormSelect name="marriage" defaultValue={String(data.config?.marriage_intake??"")}
-        options={[closedIntake,...peopleOptions.filter(person=>person.pastoral)]}/></Field>
+    </DataForm>:<DataForm onSubmit={form=>submit({
+      fiances:Number(text(form,"fiances"))||null,
+      regularisation:Number(text(form,"regularisation"))||null,
+      children:Number(text(form,"children"))||null,
+    })}>
+      <Field label="Formation des fiancés · EP1MR"><FormSelect name="fiances" defaultValue={String(data.config?.fiances_intake??"")}
+        options={marriageOptions}/></Field>
+      <Field label="Régularisation · EP1MT"><FormSelect name="regularisation" defaultValue={String(data.config?.regularisation_intake??"")}
+        options={marriageOptions}/></Field>
       <Field label="Présentation des enfants"><FormSelect name="children" defaultValue={String(data.config?.child_intake??"")}
         options={[closedIntake,...peopleOptions]}/></Field>
-      <p className="footnote">Le référent mariage doit pouvoir consigner les décisions pastorales. Les inscriptions enfants demandent aussi une cérémonie à venir ouverte aux inscriptions.</p>
+      <p className="footnote">Les référents EP1MR et EP1MT doivent pouvoir consigner les décisions pastorales. Les inscriptions enfants demandent aussi une cérémonie à venir ouverte aux inscriptions.</p>
     </DataForm>}
   </EditorSheet>;
 }

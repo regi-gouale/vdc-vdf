@@ -52,7 +52,7 @@ export async function intake(db:Database,kind:unknown){
   const selected=kindSchema.parse(kind);
   const config=await settings(db);
   const ceremonies=selected==="enfants"?await all<Ceremony>(db,"SELECT id,day,place FROM ceremony WHERE open=1 AND day>=? ORDER BY day",today()):[];
-  const recipient=selected==="enfants"?config?.child_intake:config?.marriage_intake;
+  const recipient=selected==="enfants"?config?.child_intake:config?.[`${selected}_intake`];
   return {active:!!recipient&&(selected!=="enfants"||ceremonies.length>0),ceremonies,recipient};
 }
 export async function apply(db:Database, kind:unknown, values:Record<string,unknown>, member?:Member) {

@@ -616,7 +616,8 @@ export async function verifyBrowser(base,password) {
     await delegation.getByRole("button",{name:"Fermer"}).click();
     await admin.getByRole("button",{name:"Réception des inscriptions"}).click();
     const reception=admin.getByRole("dialog",{name:"Réception des inscriptions"});
-    await reception.getByRole("combobox",{name:"EP1MR et EP1MT"}).waitFor();
+    await reception.getByRole("combobox",{name:"Formation des fiancés · EP1MR"}).waitFor();
+    await reception.getByRole("combobox",{name:"Régularisation · EP1MT"}).waitFor();
     await reception.getByRole("button",{name:"Enregistrer",exact:true}).click();
     await admin.getByText("Paramètres enregistrés.",{exact:true}).waitFor();
     await admin.goto(base+"/enfants/");
@@ -710,28 +711,51 @@ export async function verifyBrowser(base,password) {
     await permissions.getByRole("button",{name:"Enregistrer l’habilitation",exact:true}).click();
     await admin.getByRole("status").filter({hasText:/^Habilitation enregistrée\.$/}).waitFor();
     await admin.getByRole("button",{name:"Réception des inscriptions"}).click();
-    const marriageRef=reception.getByRole("combobox",{name:"EP1MR et EP1MT"});
-    await marriageRef.click();
-    await admin.getByRole("option",{name:`Collaboration interface · ${email}`,exact:true}).click();
-    await reception.getByRole("combobox",{name:"Présentation des enfants",exact:true}).click();
-    await admin.getByRole("option",{name:/^Événements · /}).click();
+    const chooseRecipient=async(label,name)=>{
+      await reception.getByRole("combobox",{name:label,exact:true}).click();
+      const options=admin.getByRole("listbox",{name:label,exact:true});
+      await options.getByRole("option",{name,exact:true}).click();
+      await admin.locator('[data-slot="select-content"]:visible').waitFor({state:"hidden"});
+    };
+    const eventsAccount="Événements · member4@example.test";
+    await chooseRecipient("Formation des fiancés · EP1MR",eventsAccount);
+    await chooseRecipient("Régularisation · EP1MT",`Collaboration interface · ${email}`);
+    await chooseRecipient("Présentation des enfants",eventsAccount);
     await reception.getByRole("button",{name:"Enregistrer",exact:true}).click();
     await admin.getByText("Paramètres enregistrés.",{exact:true}).waitFor();
     const teamData=(await (await admin.request.get(base+"/api/vdc/espace")).json()).team;
-    const marriageRefId=teamData.people.find(person=>person.email===email).id;
-    assert.equal(teamData.config.marriage_intake,marriageRefId);
+    const regularisationRefId=teamData.people.find(person=>person.email===email).id;
+    assert.equal(teamData.config.fiances_intake,4);
+    assert.equal(teamData.config.regularisation_intake,regularisationRefId);
     assert.equal(teamData.config.child_intake,4);
-    const received=await fetch(base+"/api/vdc/inscriptions/regularisation",{
+    const submitIntake=(kind,answers)=>fetch(base+"/api/vdc/inscriptions/"+kind,{
       method:"POST",headers:{Origin:base,"Content-Type":"application/json"},
-      body:JSON.stringify({answers:{first:"Réception",last:"Interface",phone:"0000000000",campus:"Non"}}),
+      body:JSON.stringify({answers}),
     });
-    assert.equal(received.status,201);
+    const fiances=await submitIntake("fiances",{
+      first:"Réception",last:"EP1MR",campus:"Lyon",partner:"Partenaire de recette",partner_campus:"Lyon",
+      baptism:"Non",partner_baptism:"Non",family_agreement:"Non",ministry:"Non",address:"Lyon",
+      phone:"0000000000",email:"fiances-reception@example.test",
+    });
+    assert.equal(fiances.status,201,await fiances.text());
+    const regularisation=await submitIntake("regularisation",{
+      first:"Réception",last:"EP1MT",phone:"0000000000",campus:"Non",
+    });
+    assert.equal(regularisation.status,201,await regularisation.text());
+
+    const fiancesReferent=await browser.newPage();
+    await signIn(fiancesReferent,4);
+    const fiancesCases=(await (await fiancesReferent.request.get(base+"/api/vdc/espace")).json()).cases;
+    assert.equal(fiancesCases.find(row=>row.title==="Réception EP1MR & Partenaire de recette")?.ref,4);
+    assert.ok(!fiancesCases.some(row=>row.title==="Réception EP1MT"));
+    await fiancesReferent.close();
 
     const collaborator=await browser.newPage({viewport:{width:320,height:740}});
     await signIn(collaborator,email,"/connexion/",initialPassword);
-    const receivedCase=(await (await collaborator.request.get(base+"/api/vdc/espace")).json()).cases
-      .find(row=>row.title==="Réception Interface");
-    assert.equal(receivedCase?.ref,marriageRefId);
+    const collaboratorCases=(await (await collaborator.request.get(base+"/api/vdc/espace")).json()).cases;
+    const receivedCase=collaboratorCases.find(row=>row.title==="Réception EP1MT");
+    assert.equal(receivedCase?.ref,regularisationRefId);
+    assert.ok(!collaboratorCases.some(row=>row.title==="Réception EP1MR & Partenaire de recette"));
     const receivedDetail=await (await collaborator.request.get(base+"/api/vdc/dossiers/"+receivedCase.id)).json();
     assert.equal(receivedDetail.pastoral,true);
     await collaborator.goto(base+"/parametres/");

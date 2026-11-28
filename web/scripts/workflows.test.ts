@@ -1,6 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
+import {readFileSync} from "node:fs";
+import {DatabaseSync} from "node:sqlite";
 import {fileURLToPath} from "node:url";
 import {ageAt,readAnswers} from "../lib/domain.ts";
 import {permitted} from "../server/routes.ts";
@@ -19,6 +21,20 @@ test("les schémas des inscriptions séparent les parcours",()=>{
   assert.throws(()=>readAnswers("fiances",{first:"Inès",last:"Martin"}));
   assert.equal(readAnswers("regularisation",{first:"Inès",last:"Martin",phone:"0600000000",campus:"Lyon"}).first,"Inès");
   assert.throws(()=>readAnswers("enfants",{parent:"Parent test",email:"pas-un-email"}));
+});
+test("la migration reprend le référent mariage pour les deux formulaires",()=>{
+  const database=new DatabaseSync(":memory:");
+  try {
+    const readMigration=(name:string)=>readFileSync(new URL("../migrations/"+name,import.meta.url),"utf8");
+    database.exec(readMigration("0002_dossiers.sql"));
+    database.exec("INSERT INTO member(id,name,email,pastoral) VALUES(2,'Mariage','mariage@example.test',1),(4,'Enfants','enfants@example.test',0)");
+    database.exec("UPDATE settings SET marriage_intake=2,child_intake=4,delegate=1 WHERE id=1");
+    database.exec(readMigration("0006_intake_by_form.sql"));
+    const migrated=database.prepare("SELECT fiances_intake,regularisation_intake,child_intake,delegate FROM settings WHERE id=1").get();
+    assert.deepEqual({...migrated},{fiances_intake:2,regularisation_intake:2,child_intake:4,delegate:1});
+  } finally {
+    database.close();
+  }
 });
 test("les durées et les réponses oui/non sont validées et conservées dans le dossier",()=>{
   const couple={

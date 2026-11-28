@@ -43,7 +43,7 @@ try{
   rows.push(insert("ceremony",{id:"presentation",day:future,place:"Lyon",open:1,created_by:1}),
     insert("ceremony",{id:"presentation-b",day:later,place:"Vaulx",open:1,created_by:1}),
     insert("ceremony",{id:"presentation-past",day:past,place:"Ville historique",open:1,created_by:1}),
-    "UPDATE settings SET marriage_intake=2,child_intake=4 WHERE id=1;",
+    "UPDATE settings SET marriage_intake=2,fiances_intake=2,regularisation_intake=2,child_intake=4 WHERE id=1;",
     insert("dossier",{id:"couple",kind:"fiances",title:"Couple de recette",stage:4,ref:2,action:"Valider",answers:JSON.stringify(legacyAnswers),note:"Note réservée"}),
     insert("follower",{dossier_id:"couple",member_id:3}),
     insert("dossier",{id:"enfant-confirme",kind:"enfants",title:"Enfant confirmé de recette",ref:4,action:"Vérifier la présence",
@@ -112,8 +112,8 @@ try{
   assert.equal((await credentials(newPassword)).status,200);
   const permissions="/api/vdc/equipe/habilitation",reception="/api/vdc/equipe/reception";
   const assignment={target:collaboratorSpace.member.id,pastoral:true};
-  const newReception={marriage:assignment.target,children:4};
-  const previousReception={marriage:2,children:4};
+  const newReception={fiances:2,regularisation:assignment.target,children:4};
+  const previousReception={fiances:2,regularisation:2,children:4};
   const collaboratorSession=cookieOf(changed);
   assert.ok(collaboratorSpace.team.people.every(person=>!("email" in person)));
   assert.equal((await call(permissions,assignment)).status,401);
@@ -121,6 +121,7 @@ try{
   assert.equal((await call(permissions,{...assignment,target:1},leslie)).status,400);
   assert.equal((await call(reception,newReception,collaboratorSession)).status,403);
   assert.equal((await call(reception,newReception,leslie)).status,400);
+  assert.equal((await call(reception,{...previousReception,fiances:3},leslie)).status,400);
   assert.equal((await call(permissions,assignment,leslie)).status,200);
   const afterGrant=await (await call("/api/vdc/espace",undefined,collaboratorSession)).json();
   assert.equal(afterGrant.member.pastoral,1);
@@ -129,8 +130,18 @@ try{
   assert.equal((await call(reception,newReception,leslie)).status,200);
   assert.equal((await call(permissions,{...assignment,pastoral:false},leslie)).status,409);
   const afterSelection=await (await call("/api/vdc/espace",undefined,leslie)).json();
-  assert.equal(afterSelection.team.config.marriage_intake,assignment.target);
+  assert.equal(afterSelection.team.config.fiances_intake,2);
+  assert.equal(afterSelection.team.config.regularisation_intake,assignment.target);
   assert.equal(afterSelection.team.people.find(person=>person.id===assignment.target)?.email,account.email);
+  const fiancesForm="/api/vdc/inscriptions/fiances",regularisationForm="/api/vdc/inscriptions/regularisation";
+  assert.equal((await call(reception,{...newReception,fiances:null},leslie)).status,200);
+  assert.equal((await (await call(fiancesForm)).json()).active,false);
+  assert.equal((await call(fiancesForm,{answers:legacyAnswers})).status,409);
+  assert.equal((await (await call(regularisationForm)).json()).active,true);
+  assert.equal((await call(reception,{...newReception,regularisation:null},leslie)).status,200);
+  assert.equal((await (await call(fiancesForm)).json()).active,true);
+  assert.equal((await (await call(regularisationForm)).json()).active,false);
+  assert.equal((await (await call("/api/vdc/inscriptions/enfants")).json()).active,true);
   assert.equal((await call(reception,previousReception,leslie)).status,200);
   assert.equal((await call(permissions,{...assignment,pastoral:false},leslie)).status,200);
   const afterRevocation=await (await call("/api/vdc/espace",undefined,collaboratorSession)).json();
@@ -255,6 +266,7 @@ try{
   assert.ok((await fetch(base+"/inscriptions/regularisation/")).ok);
   assert.ok((await fetch(base+"/inscriptions/enfants/")).ok);
   if(process.argv.includes("--browser")){
+    assert.equal((await call(permissions,{target:4,pastoral:true},leslie)).status,200);
     const {verifyBrowser}=await import("./verify-browser.mjs");
     await verifyBrowser(base,password);
   }
