@@ -7,17 +7,16 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "node scripts/proxy-route.mjs && next build --webpack",
+    "build": "next build --webpack",
     "typecheck": "next typegen && tsc --noEmit",
     "db:local": "wrangler d1 migrations apply DB --local",
-    "preview": "wrangler dev --port 4174",
+    "preview": "VDC_D1_LOCAL=1 node --env-file-if-exists=.dev.vars node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 4174",
     "test": "node --test scripts/*.test.ts",
-    "test:worker": "node scripts/verify-worker.mjs",
-    "build:vercel": "node scripts/proxy-route.mjs --vercel && VDC_VERCEL=1 next build --webpack",
     "db:import": "node scripts/import-legacy.mjs",
     "account": "node scripts/provision.mjs",
-    "build:verified": "node scripts/release.mjs worker && npm run build:vercel",
-    "test:local": "node scripts/verify-worker.mjs --browser --load --restore"
+    "test:local": "node scripts/verify-next.mjs --browser --load --restore",
+    "dev": "VDC_D1_LOCAL=1 node --env-file-if-exists=.dev.vars node_modules/next/dist/bin/next dev --hostname 127.0.0.1 --port 4174",
+    "test:api": "node scripts/verify-next.mjs"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
@@ -47,6 +46,7 @@
     "playwright-core": "^1.65.1",
     "shadcn": "^4.23.1",
     "typescript": "7.0.2",
-    "wrangler": "4.168.0"
+    "wrangler": "4.168.0",
+    "miniflare": "5.20261123.1-beta"
   }
 }

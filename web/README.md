@@ -1,6 +1,6 @@
 # VDC / VDF · Version Next.js
 
-Next.js App Router et TypeScript pour l’interface, shadcn/ui avec les primitives Base UI, icônes Tabler et champs HTML natifs. Nuqs pilote les filtres et les vues dans l’URL. Le Worker Cloudflare vérifie les entrées avec Zod et les sessions avec Better Auth. D1 stocke les données métier et les comptes dans SQLite.
+Next.js App Router et TypeScript pour l’interface et les routes serveur. L’interface utilise shadcn/ui sur Base UI, les icônes Tabler et nuqs pour les états d’URL. Les routes Next.js exécutent Better Auth et valident les entrées avec Zod. Elles lisent et écrivent dans Cloudflare D1 (SQLite) via son API HTTP.
 
 ## Vérifier localement
 
@@ -11,15 +11,15 @@ npm ci
 npm run typecheck
 npm test
 npm run build
-npm run test:worker
+npm run test:api
 # Recette complète avec Chromium
 npx playwright-core install chromium
 npm run test:local
 ```
 
-La recette démarre un Worker et une base D1 locaux distincts avec des données fictives. Elle exerce la connexion, les droits de consultation et d’édition, les notes privées, les deux actes enregistrés par Ruth, la liste du jour J, la délégation de Leslie et une inscription enfant. `test:local` ajoute la vérification des écrans avec axe, les paliers de 10, 20 et 30 clients locaux et une restauration de contrôle dans une deuxième D1 locale.
+La recette démarre le serveur de production Next.js avec une base D1 locale isolée et des données fictives. Elle exerce la connexion, les droits de consultation et d’édition, les notes privées, les deux actes enregistrés par Ruth, la liste du jour J, la délégation de Leslie et une inscription enfant. `test:local` ajoute la vérification des écrans avec axe, les paliers de 10, 20 et 30 clients locaux et une restauration de contrôle dans une deuxième D1 locale.
 
-Pour lancer un aperçu interactif, créer `.dev.vars` avec `BETTER_AUTH_URL=http://127.0.0.1:4174` et un secret local `BETTER_AUTH_SECRET` d’au moins 32 caractères. Exécuter `npm run db:local`, préparer les comptes, puis lancer `npm run preview`. Ouvrir [la version Next.js](http://127.0.0.1:4174/). La démonstration montée dans ce workspace reprend les quatre comptes fictifs du guide Flask, sur le port 4174.
+Pour lancer un aperçu interactif, créer `.dev.vars` avec `BETTER_AUTH_URL=http://127.0.0.1:4174` et un secret local `BETTER_AUTH_SECRET` d’au moins 32 caractères. Exécuter `npm run db:local`, préparer les comptes, puis lancer `npm run build` et `npm run preview`. Pour travailler avec rechargement automatique, utiliser `npm run dev`. Ouvrir [la version Next.js](http://127.0.0.1:4174/). La démonstration reprend les quatre comptes fictifs décrits dans [l’archive du prototype](../docs/flask-archive.md).
 
 ## Transférer une instance Flask
 
@@ -30,13 +30,12 @@ Pour lancer un aperçu interactif, créer `.dev.vars` avec `BETTER_AUTH_URL=http
 
 ## Préparer la livraison
 
-Le montage reprend le dépôt Bancabilité Ivoire. **Next.js est construit sur Vercel**, avec une passerelle de même origine sous `/api`. Celle-ci transmet les requêtes et les cookies au **Cloudflare Worker**, qui authentifie et contrôle chaque accès à **D1**. La V1 suit les pièces par statut. Le workflow de livraison publie le Worker avant d’avancer la branche Vercel `production`, puis compare les SHA servis.
+Vercel exécute Next.js, y compris Better Auth et les traitements métier. Le serveur interroge D1 avec un [jeton côté serveur](https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/query/). Miniflare sert à la recette et à la démonstration locales. Wrangler sert à gérer le schéma et les données D1.
 
-1. Pousser le candidat sur `main` dans un dépôt GitHub privé. Créer la branche `production` sur ce même commit lors de l’initialisation. Réserver ensuite son avancement au workflow par avance rapide.
-2. Créer une D1 dédiée et un Worker du même nom, par exemple `vdc-vdf-production`. Choisir les origines HTTPS canoniques sans barre oblique finale. Depuis `web`, générer `wrangler.production.json` avec `node scripts/wrangler-config.mjs`, puis initialiser les secrets du Worker avec `npx wrangler secret put BETTER_AUTH_SECRET --config wrangler.production.json` et la même commande pour `VDC_GATEWAY_SECRET`. Pour un nouveau Worker, Wrangler peut créer un Worker provisoire lors de la première commande. Utiliser des valeurs aléatoires distinctes, dédiées à cette application et d’au moins 32 caractères.
-3. Relier le dépôt au projet Vercel dédié. Sélectionner `web` comme répertoire racine, Node 24 et `production` comme branche de production. Exposer les variables système pour `VERCEL_GIT_COMMIT_SHA`. Renseigner `VDC_API_ORIGIN`, `VDC_APP_ORIGIN` et `VDC_GATEWAY_SECRET` dans l’environnement Production. Créer un [Deploy Hook Vercel](https://vercel.com/docs/deploy-hooks) pour la branche `production`. Le build vérifie le SHA du Worker avant de compiler. Seule la branche `production` déclenche un déploiement Git automatique.
-4. Dans l’environnement GitHub `vdc-production`, renseigner les variables `CLOUDFLARE_ACCOUNT_ID`, `VDC_WORKER_NAME`, `VDC_D1_DATABASE`, `VDC_D1_ID`, `VDC_API_ORIGIN` et `VDC_APP_ORIGIN`, ainsi que les secrets `CLOUDFLARE_API_TOKEN`, `VDC_GATEWAY_SECRET` et `VERCEL_PRODUCTION_HOOK`. Utiliser un jeton Cloudflare autorisé à gérer D1 et les scripts Workers sur le compte choisi. Enregistrer la même valeur de `VDC_GATEWAY_SECRET` sur GitHub, Vercel et le Worker.
-5. Lancer **VDC VDF · Vérifier et livrer** manuellement depuis `main`. Après les tests, le job vérifie la branche, la configuration et la présence des secrets du Worker. Il enregistre le [point de restauration D1](https://developers.cloudflare.com/d1/reference/time-travel/), applique les migrations, déploie le Worker et vérifie son SHA. Il avance enfin la branche `production` et vérifie le SHA commun via `/api/health` et `/release.json`.
+1. Relier le dépôt au projet Vercel. Utiliser `web` comme répertoire racine, Node 24 et `production` comme branche de production. Exposer les variables système pour `VERCEL_GIT_COMMIT_SHA`. Créer un [Deploy Hook](https://vercel.com/docs/deploy-hooks) sur cette branche et réserver l’avancement de la branche au workflow.
+2. Dans Vercel Production, définir `BETTER_AUTH_URL` sur l’origine HTTPS canonique sans barre oblique finale, `CLOUDFLARE_ACCOUNT_ID` et `VDC_D1_ID` sur les identifiants Cloudflare. Enregistrer `BETTER_AUTH_SECRET` et `VDC_D1_API_TOKEN` en variables sensibles. Le jeton de l’application requiert le droit D1 Write. Conserver le même secret Better Auth d’une livraison à l’autre pour maintenir les sessions.
+3. Dans l’environnement GitHub `vdc-production`, définir les variables `CLOUDFLARE_ACCOUNT_ID`, `VDC_D1_DATABASE`, `VDC_D1_ID`, `VDC_APP_ORIGIN`, les secrets `CLOUDFLARE_API_TOKEN` pour la gestion de D1 et `VERCEL_PRODUCTION_HOOK` pour le déploiement Vercel.
+4. Lancer **VDC VDF · Vérifier et livrer** manuellement depuis `main`. GitHub vérifie la branche et le SHA, enregistre un [point de restauration D1](https://developers.cloudflare.com/d1/reference/time-travel/), applique les migrations, puis avance `production`. Le contrôle vérifie le SHA via `/api/health` et `/release.json`, ainsi que la connexion à D1.
 
 ### Vérifier avant de partager les liens
 

@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {ageAt,readAnswers} from "../lib/domain.ts";
-import {permitted,proxy} from "../lib/gateway.ts";
+import {permitted} from "../server/routes.ts";
+import {RestD1} from "../server/d1.ts";
 import {marriageYears,maxImportRows} from "../lib/couple-directory.ts";
 import {readCoupleWorkbook} from "../lib/couple-workbook.ts";
 import {returnPath} from "../lib/return-path.ts";
@@ -37,7 +38,7 @@ test("les durées et les réponses oui/non sont validées et conservées dans le
   assert.throws(()=>readAnswers("fiances",{...couple,since:{amount:-1,unit:"mois"}}));
   assert.throws(()=>readAnswers("fiances",{...couple,since:{amount:2,unit:"heures"}}));
 });
-test("la passerelle expose les méthodes nécessaires",()=>{
+test("les routes déclarent les méthodes nécessaires",()=>{
   assert.equal(permitted("auth/sign-in/email","POST"),true);
   assert.equal(permitted("auth/sign-up/email","POST"),false);
   assert.equal(permitted("vdc/dossiers/123/decider","GET"),false);
@@ -53,49 +54,47 @@ test("la passerelle expose les méthodes nécessaires",()=>{
   assert.equal(permitted("vdc/repertoire-couples/import","GET"),false);
 });
 
-test("la passerelle transmet la session et limite les écritures à l’origine du site",async t=>{
-  const config={
-    VDC_APP_ORIGIN:"https://site.example.test",
-    VDC_API_ORIGIN:"https://worker.example.test",
-    VDC_GATEWAY_SECRET:"g".repeat(32),
-  };
-  for(const [name,value] of Object.entries(config)){
-    const previous=process.env[name];
-    t.after(()=>{
-      if(previous===undefined)delete process.env[name];
-      else process.env[name]=previous;
-    });
-    process.env[name]=value;
-  }
-  const cookie="__Secure-vdc.session_token=factice; Path=/; HttpOnly; Secure";
-  const upstream=t.mock.method(globalThis,"fetch",async (_target:RequestInfo|URL,_options?:RequestInit)=>new Response("{}",{
-    headers:{"content-type":"application/json","set-cookie":cookie},
-  }));
-  const signIn=["auth","sign-in","email"];
-  const url=`${config.VDC_APP_ORIGIN}/api/${signIn.join("/")}?source=site`;
-  const response=await proxy(new Request(url,{
-    method:"POST",
-    headers:{origin:config.VDC_APP_ORIGIN,cookie:"vdc=factice","x-vdc-gateway":"fourni par le client"},
-    body:"{}",
-  }),signIn);
-  const [target,options]=upstream.mock.calls[0].arguments;
-  const forwarded=new Headers(options?.headers);
-  assert.equal(String(target),`${config.VDC_API_ORIGIN}/api/${signIn.join("/")}?source=site`);
-  assert.equal(forwarded.get("x-vdc-gateway"),config.VDC_GATEWAY_SECRET);
-  assert.equal(forwarded.get("cookie"),"vdc=factice");
-  assert.deepEqual(response.headers.getSetCookie(),[cookie]);
-  assert.equal(response.headers.get("cache-control"),"no-store");
-  assert.equal((await proxy(new Request(url,{method:"POST",headers:{origin:"https://other.example.test"}}),signIn)).status,403);
-  assert.equal(upstream.mock.callCount(),1);
+test("D1 REST conserve les paramètres, les colonnes et le regroupement des écritures",async t=>{
+  const token="d1-test-only";
+  const database=new RestD1("account-test","database-test",token);
+  const transport=t.mock.method(globalThis,"fetch",async (target:RequestInfo|URL,options?:RequestInit)=>{
+    if(String(target).endsWith("/raw")){
+      return Response.json({success:true,result:[{success:true,results:{columns:["second","first"],rows:[[2,1]]}}]});
+    }
+    const json=JSON.parse(String(options?.body));
+    const count=json.batch?.length??1;
+    return Response.json({success:true,result:Array.from({length:count},(_,i)=>({
+      success:true,meta:{changes:i},results:[],
+    }))});
+  });
+  assert.deepEqual(await database.prepare("select 2, 1").raw({columnNames:true}),[["second","first"],[2,1]]);
+  const results=await database.batch([
+    database.prepare("update a set b=? where id=?").bind(null,2),
+    database.prepare("delete from a where b=?").bind(true),
+  ]);
+  assert.equal(results[1].meta.changes,1);
+  const [target,options]=transport.mock.calls[1].arguments;
+  assert.ok(String(target).endsWith("/database-test/query"));
+  assert.equal(new Headers(options?.headers).get("authorization"),"Bearer "+token);
+  assert.equal(options?.redirect,"error");
+  assert.deepEqual(JSON.parse(String(options?.body)),{batch:[
+    {sql:"update a set b=? where id=?",params:[null,2]},
+    {sql:"delete from a where b=?",params:[1]},
+  ]});
+  assert.equal(transport.mock.callCount(),2);
+});
+
+test("D1 REST rejette les résultats partiels",async t=>{
+  const database=new RestD1("account-test","database-test","test");
+  t.mock.method(globalThis,"fetch",async ()=>Response.json({success:true,result:[{success:true}]}));
+  await assert.rejects(database.batch([database.prepare("SELECT 1"),database.prepare("SELECT 2")]),/n’a pas exécuté/);
 });
 
 test("le contrôle de livraison valide la configuration avant une migration",()=>{
   const env={
     NODE_ENV:"test" as const,
     VDC_RELEASE_SHA:"a".repeat(40),
-    VDC_API_ORIGIN:"https://worker.example.test",
     VDC_APP_ORIGIN:"https://site.example.test",
-    VDC_GATEWAY_SECRET:"g".repeat(32),
     CLOUDFLARE_ACCOUNT_ID:"compte-factice",
     CLOUDFLARE_API_TOKEN:"jeton-factice",
     VERCEL_PRODUCTION_HOOK:"https://api.vercel.com/v1/integrations/deploy/project-factice/hook-factice",
@@ -105,9 +104,9 @@ test("le contrôle de livraison valide la configuration avant une migration",()=
     encoding:"utf8",env:{...env,...overrides},
   });
   assert.equal(check().status,0);
-  const invalidOrigin=check({VDC_API_ORIGIN:env.VDC_APP_ORIGIN+"/api"});
+  const invalidOrigin=check({VDC_APP_ORIGIN:env.VDC_APP_ORIGIN+"/api"});
   assert.equal(invalidOrigin.status,1);
-  assert.match(invalidOrigin.stderr,/VDC_API_ORIGIN/);
+  assert.match(invalidOrigin.stderr,/VDC_APP_ORIGIN/);
   const missingHook=check({VERCEL_PRODUCTION_HOOK:""});
   assert.equal(missingHook.status,1);
   assert.match(missingHook.stderr,/VERCEL_PRODUCTION_HOOK/);

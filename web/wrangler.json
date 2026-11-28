@@ -1,0 +1,12 @@
+{
+  "name": "vdc-vdf-local",
+  "compatibility_date": "2026-11-28",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "vdc-vdf-local",
+      "database_id": "00000000-0000-0000-0000-000000000005",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

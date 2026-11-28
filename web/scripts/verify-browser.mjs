@@ -544,8 +544,10 @@ export async function verifyBrowser(base,password) {
     assert.equal(await notesDialog.getByRole("listitem").count(),4);
     await notesDialog.getByRole("button",{name:"Modifier la note 1",exact:true}).click();
     await editing.fill("Première note reprise");
+    const legacySaved=deepLink.waitForResponse(response=>response.request().method()==="POST"&&response.url().endsWith("/notes"));
     await notesDialog.getByRole("button",{name:"Enregistrer",exact:true}).click();
-    await notesDialog.getByText("Première note reprise",{exact:true}).waitFor();
+    assert.equal((await legacySaved).status(),200);
+    await notesDialog.getByRole("listitem").getByText("Première note reprise",{exact:true}).waitFor();
     await deepLink.waitForURL(url=>url.searchParams.get("ouvrir")==="note");
     await deepLink.reload();
     await notesDialog.getByText("Compte rendu corrigé",{exact:true}).waitFor();

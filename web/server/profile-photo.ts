@@ -1,4 +1,4 @@
-import type {D1Database} from "@cloudflare/workers-types";
+import type {Database} from "./d1.ts";
 import {z} from "zod";
 import {profilePhotoBase64Limit,profilePhotoSide} from "../lib/profile-photo.ts";
 import {execute,invalid,missing,select} from "./lib.ts";
@@ -29,7 +29,7 @@ function isAvatar(jpeg:Uint8Array){
   return false;
 }
 
-export async function updateProfilePhoto(db:D1Database,memberId:number,input:unknown){
+export async function updateProfilePhoto(db:Database,memberId:number,input:unknown){
   const {jpeg}=photoBody.parse(input);
   if(jpeg===null){
     await execute(db,"DELETE FROM member_photo WHERE member_id=?",memberId).run();
@@ -40,7 +40,7 @@ export async function updateProfilePhoto(db:D1Database,memberId:number,input:unk
     ON CONFLICT(member_id) DO UPDATE SET version=excluded.version,jpeg=excluded.jpeg`,memberId,crypto.randomUUID(),jpeg).run();
 }
 
-export async function readProfilePhoto(db:D1Database,memberId:string){
+export async function readProfilePhoto(db:Database,memberId:string){
   const photo=await select<{jpeg:string}>(db,"SELECT jpeg FROM member_photo WHERE member_id=?",Number(memberId));
   if(!photo) throw missing();
   return new Response(decode(photo.jpeg),{headers:{

@@ -1,10 +1,10 @@
-import type {D1Database} from "@cloudflare/workers-types";
+import type {Database} from "./d1.ts";
 import {z} from "zod";
 import {id,isoDay,poles,required,roles,today} from "../lib/domain.ts";
 import type {Birthday,Ceremony,Member,TeamPerson} from "../lib/types.ts";
 import {all,conflict,execute,forbidden,invalid,select,settings} from "./lib.ts";
 
-export async function birthdayList(db:D1Database):Promise<Birthday[]> {
+export async function birthdayList(db:Database):Promise<Birthday[]> {
   const now=today();
   const year=Number(now.slice(0,4));
   const rows=await all<Member>(db,"SELECT name,birth_day,birth_month FROM member WHERE show_birthday=1 AND birth_day IS NOT NULL AND birth_month IS NOT NULL");
@@ -14,7 +14,7 @@ export async function birthdayList(db:D1Database):Promise<Birthday[]> {
     return {name,date:current>=now?current:asDay(year+1,birth_month!,birth_day!)};
   }).sort((a,b)=>a.date.localeCompare(b.date)||a.name.localeCompare(b.name,"fr")).slice(0,8);
 }
-export async function team(db:D1Database,m:Member) {
+export async function team(db:Database,m:Member) {
   const [config,people,assignments,birthdays,ceremonies]=await Promise.all([
     settings(db),all<TeamPerson>(db,`SELECT m.id,m.name,m.director,m.deputy,m.pastoral,p.version AS photo_version
       FROM member m LEFT JOIN member_photo p ON p.member_id=m.id ORDER BY m.name`),
@@ -24,7 +24,7 @@ export async function team(db:D1Database,m:Member) {
   return {people,assignments,birthdays,ceremonies,manage:!!(m.director||m.deputy&&config?.delegate),config:m.director?config:null};
 }
 const personId=z.number().int().positive();
-export async function teamUpdate(db:D1Database,m:Member,op:string,input:Record<string,unknown>){
+export async function teamUpdate(db:Database,m:Member,op:string,input:Record<string,unknown>){
   const config=await settings(db);
   const manage=m.director||(m.deputy&&config?.delegate);
   if(op==="anniversaire"){

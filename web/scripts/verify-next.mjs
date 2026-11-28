@@ -7,10 +7,10 @@ import {tmpdir} from "node:os";
 import {hashPassword} from "better-auth/crypto";
 import {insert} from "./database.mjs";
 
-const dir=mkdtempSync(join(tmpdir(),"vdc-worker-"));
+const dir=mkdtempSync(join(tmpdir(),"vdc-next-"));
 const port=4188;
 const base=`http://127.0.0.1:${port}`;
-const password="Vdc-test-worker-"+randomUUID();
+const password="Vdc-test-next-"+randomUUID();
 const passHash=await hashPassword(password);
 const env={...process.env,WRANGLER_SEND_METRICS:"false"};
 const cli=["--no-install","wrangler"];
@@ -19,7 +19,7 @@ function run(args){
   if(r.status!==0)throw Error(r.stdout+r.stderr);
   return r.stdout;
 }
-let worker;
+let server;
 try{
   run(["d1","migrations","apply","DB","--local","--persist-to",dir]);
   const sql=join(dir,"seed.sql");
@@ -50,22 +50,31 @@ try{
       event_id:"presentation",birth:new Date(now-180*86400000).toISOString().slice(0,10),participation:"confirmed",answers:"{}"}));
   writeFileSync(sql,rows.join("\n"),{mode:0o600});
   run(["d1","execute","DB","--local","--persist-to",dir,"--file",sql]);
-  worker=spawn("npx",[...cli,"dev","--port",String(port),"--persist-to",dir,
-    "--var",`BETTER_AUTH_URL:${base}`,"--var",`BETTER_AUTH_SECRET:${randomUUID()+randomUUID()}`],{stdio:["ignore","pipe","pipe"],env,detached:true});
+  server=spawn(process.execPath,["node_modules/next/dist/bin/next","start","--hostname","127.0.0.1","--port",String(port)],{
+    stdio:["ignore","pipe","pipe"],detached:true,
+    env:{...env,BETTER_AUTH_URL:base,BETTER_AUTH_SECRET:randomUUID()+randomUUID(),VDC_D1_LOCAL:"1",VDC_D1_PERSIST:dir},
+  });
   let logs="";
-  worker.stdout.on("data",chunk=>logs=(logs+chunk).slice(-5000));
-  worker.stderr.on("data",chunk=>logs=(logs+chunk).slice(-5000));
+  server.stdout.on("data",chunk=>logs=(logs+chunk).slice(-5000));
+  server.stderr.on("data",chunk=>logs=(logs+chunk).slice(-5000));
   let online=false;
   for(let i=0;i<45;i++){
     try{const response=await fetch(base+"/api/health");if(response.ok){online=true;break;}}catch{}
     await new Promise(resolve=>setTimeout(resolve,500));
   }
-  if(!online)throw Error("Worker indisponible. "+logs);
+  if(!online)throw Error("Next.js indisponible. "+logs);
   const origin={Origin:base,"Content-Type":"application/json"};
   const call=(path,data,cookie)=>fetch(base+path,{method:data===undefined?"GET":"POST",headers:{...origin,...(cookie?{Cookie:cookie}:{})},body:data===undefined?undefined:JSON.stringify(data)});
+  const loginPath="/api/auth/sign-in/email";
+  for(const path of [loginPath,"/api/vdc/inscriptions/fiances"]){
+    const crossOrigin=await fetch(base+path,{method:"POST",headers:{...origin,Origin:"https://ailleurs.example.test"},body:"{}"});
+    assert.equal(crossOrigin.status,403);
+  }
+  assert.equal((await call("/api/auth/sign-up/email",{})).status,404);
   const login=async member=>{
-    const response=await call("/api/auth/sign-in/email",{email:`member${member}@example.test`,password});
+    const response=await call(loginPath,{email:`member${member}@example.test`,password});
     assert.equal(response.status,200,await response.clone().text());
+    assert.equal(response.headers.get("cache-control"),"no-store");
     return response.headers.getSetCookie().map(value=>value.split(";")[0]).join("; ");
   };
   const [ruth,camille,leslie,children]=await Promise.all([2,3,1,4].map(login));
@@ -216,8 +225,8 @@ try{
     const {verifyRestore}=await import("./verify-restore.mjs");
     verifyRestore(run,dir);
   }
-  console.log("Recette Worker réussie : Better Auth, D1, droits, décisions, jour J, délégation et inscriptions.");
+  console.log("Recette Next.js réussie : Better Auth, D1, droits, décisions, jour J, délégation et inscriptions.");
 }finally{
-  if(worker?.pid){try{process.kill(-worker.pid,"SIGTERM");}catch{}}
+  if(server?.pid){try{process.kill(-server.pid,"SIGTERM");}catch{}}
   rmSync(dir,{recursive:true,force:true});
 }

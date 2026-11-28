@@ -1,4 +1,5 @@
-import type {D1Database,D1PreparedStatement} from "@cloudflare/workers-types";
+import type {D1PreparedStatement} from "@cloudflare/workers-types";
+import type {Database} from "./d1.ts";
 import {z} from "zod";
 import {ageAt,canEditCase,childOptions,clean,dateFr,decisions,id as idSchema,isoDay,kindSchema,optionalDay,readAnswers,required,stages,tasks,today} from "../lib/domain.ts";
 import type {CaseDetail,Ceremony,DossierRow,InterviewNote,Member,Person} from "../lib/types.ts";
@@ -13,27 +14,27 @@ const eventFields="m.name ref_name,c.day event_day,c.place event_place";
 const personFields="id,name,director,deputy,pastoral";
 const whenCurrent="EXISTS (SELECT 1 FROM dossier WHERE id=? AND revision=?)";
 
-function addNote(db:D1Database,id:string,revision:number,body:string){
+function addNote(db:Database,id:string,revision:number,body:string){
   return execute(db,"INSERT INTO dossier_note(id,dossier_id,body) SELECT ?,?,? WHERE "+whenCurrent,
     crypto.randomUUID(),id,body,id,revision);
 }
 
-export async function listCases(db:D1Database, member:Member) {
+export async function listCases(db:Database, member:Member) {
   return all<DossierRow>(db,`SELECT d.id,d.kind,d.title,d.ref,d.stage,d.revision,d.action,d.due,d.birth,d.event_id,d.blessing_day,
     d.participation,d.photo,d.certificate,d.presence,${eventFields} FROM ${join}
     WHERE ${readAccess} ORDER BY d.due IS NULL,d.due,d.created_at DESC`,member.director,member.id,member.id);
 }
-async function find(db:D1Database,member:Member,id:string) {
+async function find(db:Database,member:Member,id:string) {
   const d=await select<StoredCase>(db,`SELECT d.*,${eventFields},${assignedAccess} assigned FROM ${join} WHERE d.id=? AND ${readAccess}`,
     member.id,member.id,id,member.director,member.id,member.id);
   if(!d) throw missing();
   return d;
 }
-async function checks(db:D1Database,id:string){
+async function checks(db:Database,id:string){
   const items=await all<{item:string;name:string;checked_at:string}>(db,"SELECT c.item,m.name,c.checked_at FROM checklist c JOIN member m ON m.id=c.member_id WHERE c.dossier_id=?",id);
   return Object.fromEntries(items.map(({item,...value})=>[item,value]));
 }
-export async function caseDetail(db:D1Database,member:Member,id:string):Promise<CaseDetail>{
+export async function caseDetail(db:Database,member:Member,id:string):Promise<CaseDetail>{
   const {answers,note,assigned,...d}=await find(db,member,id);
   const editable=canEditCase(member,d.ref);
   const [followers,checked,history,speakers,savedNotes]=await Promise.all([
@@ -47,14 +48,14 @@ export async function caseDetail(db:D1Database,member:Member,id:string):Promise<
   return {...d,answers:JSON.parse(answers),...(editable?{note,notes}:{}),editable,canCheckDay:editable||!!assigned,
     pastoral:editable&&!!member.pastoral,followers,checked,history,speakers};
 }
-export async function intake(db:D1Database,kind:unknown){
+export async function intake(db:Database,kind:unknown){
   const selected=kindSchema.parse(kind);
   const config=await settings(db);
   const ceremonies=selected==="enfants"?await all<Ceremony>(db,"SELECT id,day,place FROM ceremony WHERE open=1 AND day>=? ORDER BY day",today()):[];
   const recipient=selected==="enfants"?config?.child_intake:config?.marriage_intake;
   return {active:!!recipient&&(selected!=="enfants"||ceremonies.length>0),ceremonies,recipient};
 }
-export async function apply(db:D1Database, kind:unknown, values:Record<string,unknown>, member?:Member) {
+export async function apply(db:Database, kind:unknown, values:Record<string,unknown>, member?:Member) {
   const selected=kindSchema.parse(kind);
   const {active,ceremonies,recipient}=await intake(db,kind);
   if(!active||!recipient) throw conflict("Les inscriptions à ce parcours sont fermées.");
@@ -88,7 +89,7 @@ export async function apply(db:D1Database, kind:unknown, values:Record<string,un
   return member&&(member.director||member.id===recipient)?{id:first}:{};
 }
 
-export async function updateCase(db:D1Database,member:Member,id:string,op:string,input:Record<string,unknown>) {
+export async function updateCase(db:Database,member:Member,id:string,op:string,input:Record<string,unknown>) {
   const d=await find(db,member,id);
   const editable=canEditCase(member,d.ref);
   if(op==="check"){
@@ -205,7 +206,7 @@ function attendance<T extends z.ZodType>(d:StoredCase,input:Record<string,unknow
   return schema.parse({...d,presence:form.presence,action:"",
     certificate:form.given?"given":d.certificate==="given"?"ready":d.certificate});
 }
-async function checklist(db:D1Database,m:Member,d:StoredCase,input:Record<string,unknown>,editable:boolean){
+async function checklist(db:Database,m:Member,d:StoredCase,input:Record<string,unknown>,editable:boolean){
   if(d.kind==="enfants"||d.stage!==5||!d.blessing_day) throw conflict("Confirmez la date de la bénédiction.");
   const {section,item,checked}=z.object({section:z.enum(["prep","avant","pendant","apres"]),item:idSchema,checked:z.boolean()}).parse(input);
   const definition=tasks[section].find(row=>row[0]===item);

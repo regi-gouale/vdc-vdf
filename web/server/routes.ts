@@ -1,0 +1,17 @@
+const authRoutes=new Map([["auth/sign-in/email","POST"],["auth/sign-out","POST"],["auth/get-session","GET"]]);
+const applicationKinds="(?:fiances|regularisation|enfants)";
+const caseId="[a-zA-Z0-9-]{1,64}";
+const actions="(?:suivi|note|notes|contact|equipe|avancer|decider|date|informer|intervenants|enfant|presence|check)";
+const isRoute=(pattern:string,route:string)=>new RegExp("^"+pattern+"$").test(route);
+export function permitted(route:string,method:string) {
+  if(authRoutes.has(route))return authRoutes.get(route)===method;
+  if(route==="health"||route==="vdc/espace")return method==="GET";
+  if(route==="vdc/repertoire-couples")return method==="GET"||method==="POST";
+  if(isRoute("vdc/repertoire-couples/(?:import|[0-9a-f-]{36})",route))return method==="POST";
+  if(isRoute(`vdc/inscriptions/${applicationKinds}`,route))return method==="GET"||method==="POST";
+  if(isRoute(`vdc/inscription-interne/${applicationKinds}`,route))return method==="POST";
+  if(isRoute(`vdc/dossiers/${caseId}`,route))return method==="GET";
+  if(isRoute(`vdc/dossiers/${caseId}/${actions}`,route))return method==="POST";
+  if(isRoute("vdc/equipe/photo/[1-9][0-9]{0,14}",route))return method==="GET";
+  return method==="POST"&&isRoute("vdc/equipe/(?:anniversaire|organigramme|delegation|reception|ceremonie|photo)",route);
+}

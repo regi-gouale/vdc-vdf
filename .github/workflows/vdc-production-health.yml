@@ -24,6 +24,4 @@ jobs:
           node-version: "24"
       - run: node web/scripts/release.mjs monitor
         env:
-          VDC_API_ORIGIN: ${{ vars.VDC_API_ORIGIN }}
           VDC_APP_ORIGIN: ${{ vars.VDC_APP_ORIGIN }}
-          VDC_GATEWAY_SECRET: ${{ secrets.VDC_GATEWAY_SECRET }}

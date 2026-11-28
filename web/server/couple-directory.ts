@@ -1,4 +1,4 @@
-import type {D1Database} from "@cloudflare/workers-types";
+import type {Database} from "./d1.ts";
 import {z} from "zod";
 import {coupleSchemaToday,directoryPageSize,foldName,maxImportRows,type CoupleInput,type DirectoryCouple,type ImportResult} from "../lib/couple-directory.ts";
 import {conflict,execute,missing,select} from "./lib.ts";
@@ -15,7 +15,7 @@ function columns(couple:CoupleInput){
   ] as const;
 }
 
-export async function directoryList(db:D1Database,params:URLSearchParams){
+export async function directoryList(db:Database,params:URLSearchParams){
   const {q,page}=querySchema.parse({q:params.get("q")??"",page:params.get("page")??"1"});
   const where=q?" WHERE instr(search_key,?)>0":"";
   const args=q?[foldName(q)]:[];
@@ -28,7 +28,7 @@ export async function directoryList(db:D1Database,params:URLSearchParams){
     couples:(rows.results as DbCouple[]).map(couple=>({...couple,children:JSON.parse(couple.children) as string[]}))};
 }
 
-export async function createCouple(db:D1Database,input:unknown){
+export async function createCouple(db:Database,input:unknown){
   const couple=coupleSchemaToday().parse(input);
   const result=await execute(db,`INSERT INTO couple_directory
       (id,identity_key,search_key,family_name,husband,wife,children,marriage_day)
@@ -36,7 +36,7 @@ export async function createCouple(db:D1Database,input:unknown){
   if(!result.meta.changes) throw conflict("Un couple avec ce nom et ces prénoms figure déjà dans le répertoire.");
 }
 
-export async function editCouple(db:D1Database,id:string,input:unknown){
+export async function editCouple(db:Database,id:string,input:unknown){
   const {revision,...couple}=coupleSchemaToday().extend({revision:revisionSchema}).parse(input);
   const result=await execute(db,`UPDATE OR IGNORE couple_directory SET
     identity_key=?,search_key=?,family_name=?,husband=?,wife=?,children=?,marriage_day=?,revision=revision+1
@@ -48,7 +48,7 @@ export async function editCouple(db:D1Database,id:string,input:unknown){
   throw conflict("Un couple avec ce nom et ces prénoms figure déjà dans le répertoire.");
 }
 
-export async function importCouples(db:D1Database,input:unknown):Promise<ImportResult>{
+export async function importCouples(db:Database,input:unknown):Promise<ImportResult>{
   const importSchema=z.strictObject({
     rows:z.array(z.strictObject({line:z.number().int().min(2).max(maxImportRows+1),couple:coupleSchemaToday()})).min(1).max(maxImportRows),
   });

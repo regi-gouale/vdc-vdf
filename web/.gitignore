@@ -9,4 +9,3 @@ next-env.d.ts
 .dev.vars
 .env*
 wrangler.production.json
-/app/api/

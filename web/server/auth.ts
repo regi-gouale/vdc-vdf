@@ -1,0 +1,22 @@
+import {betterAuth} from "better-auth/minimal";
+import {drizzleAdapter} from "better-auth/adapters/drizzle";
+import {drizzle} from "drizzle-orm/d1";
+import type {D1Database} from "@cloudflare/workers-types";
+import * as schema from "../db/auth-schema.mjs";
+import type {Database} from "./d1.ts";
+
+export function authentication(db:Database,origin:string,secret:string,ipHeader:string){
+  const secure=origin.startsWith("https://");
+  // The D1 driver only needs prepare and batch for the Better Auth adapter.
+  const orm=drizzle(db as D1Database);
+  return betterAuth({
+    secret,baseURL:origin,trustedOrigins:[origin],
+    database:drizzleAdapter(orm,{provider:"sqlite",schema,transaction:false}),
+    emailAndPassword:{enabled:true,disableSignUp:true,minPasswordLength:12},
+    session:{expiresIn:8*60*60,updateAge:60*60},
+    rateLimit:{enabled:secure,storage:"database"},
+    advanced:{useSecureCookies:secure,ipAddress:{ipAddressHeaders:[ipHeader]}},
+    logger:{level:"error",log(){console.error('{"event":"vdc_auth_error"}');}},
+    telemetry:{enabled:false},
+  });
+}
