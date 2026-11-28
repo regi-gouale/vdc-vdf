@@ -32,6 +32,8 @@ Pour lancer un aperçu interactif, créer `.dev.vars` avec `BETTER_AUTH_URL=http
 
 Le responsable crée des comptes collaborateurs dans **Paramètres → Comptes de l’équipe** avec une adresse e-mail et un mot de passe initial. Chaque membre peut ensuite changer son propre mot de passe dans **Paramètres → Mon compte**. Le changement ferme les autres sessions du compte.
 
+Dans **Comptes de l’équipe → Habilitations**, le responsable autorise un collaborateur à consigner les décisions pastorales et à confirmer les dates de bénédiction sur ses dossiers. Dans **Administration → Inscriptions**, il désigne le référent commun à EP1MR et EP1MT, parmi les comptes habilités, et le référent de la présentation des enfants. Pour retirer l’habilitation du référent mariage en exercice, il faut d’abord choisir un autre référent ou fermer les inscriptions mariage.
+
 ## Préparer la livraison
 
 Vercel exécute Next.js, y compris Better Auth et les traitements métier. Le serveur interroge D1 avec un [jeton côté serveur](https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/query/). Miniflare sert à la recette et à la démonstration locales. Wrangler sert à gérer le schéma et les données D1.

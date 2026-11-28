@@ -13,14 +13,14 @@ import {Checkbox} from "./ui/checkbox";
 import {Button,buttonVariants} from "./ui/button";
 import {Card} from "./ui/card";
 import {EditorSheet} from "./editor-sheet";
-import {CollaboratorAccountSheet,PasswordChangeSheet} from "./account-settings";
+import {CollaboratorAccountSheet,PasswordChangeSheet,TeamPermissionsSheet,teamAccountLabel} from "./account-settings";
 import {MemberAvatar} from "./member-avatar";
 import {ProfilePhotoEditor} from "./profile-photo-editor";
 import {BirthdayList,type TeamData} from "./workspace";
 
 const administrationPanels=["delegation","reception"] as const;
 type AdministrationPanel=(typeof administrationPanels)[number];
-type SettingsPanel=AdministrationPanel|"mot-de-passe"|"compte";
+type SettingsPanel=AdministrationPanel|"mot-de-passe"|"compte"|"habilitation";
 type Panel="anniversaire"|"organigramme"|"photo"|AdministrationPanel;
 const monthNames=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const emptyDateOption={value:"",label:"Choisir…"};
@@ -90,11 +90,18 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
 }
 
 export function TeamSettings({data,member,refresh}:{data:TeamData;member:Member;refresh:()=>Promise<void>}){
-  const [panel,setPanel]=useQueryState("ouvrir",parseAsStringEnum<SettingsPanel>(["mot-de-passe","compte",...administrationPanels]));
+  const [panel,setPanel]=useQueryState("ouvrir",parseAsStringEnum<SettingsPanel>(["mot-de-passe","compte","habilitation",...administrationPanels]));
   const [saved,setSaved]=useState("");
   const open=(value:SettingsPanel)=>{setSaved("");void setPanel(value);};
   const close=()=>void setPanel(null);
   const finish=async(message:string)=>{await setPanel(null);setSaved(message);};
+  const refreshAndFinish=async(message:string)=>{
+    const status=await refresh().then(
+      ()=>message,
+      ()=>message+" Actualisez les paramètres pour afficher les changements.",
+    );
+    await finish(status);
+  };
   const profileLinkClass=cn(buttonVariants({variant:"outline"}),"min-h-11 md:min-h-8");
   return <>
     <h1>Paramètres</h1>
@@ -120,18 +127,17 @@ export function TeamSettings({data,member,refresh}:{data:TeamData;member:Member;
       </Card>}
       {!!member.director&&<Card className="panel">
         <h2>Comptes de l’équipe</h2>
-        <Button className="self-start" onClick={()=>open("compte")}>Créer un compte</Button>
+        <div className="actions">
+          <Button onClick={()=>open("compte")}>Créer un compte</Button>
+          <Button variant="outline" onClick={()=>open("habilitation")}>Habilitations</Button>
+        </div>
       </Card>}
     </div>
     <p role="status" className={saved?"notice":"sr-only"}>{saved}</p>
     {panel==="mot-de-passe"&&<PasswordChangeSheet close={close} saved={()=>finish("Mot de passe modifié.")}/>}
-    {!!member.director&&panel==="compte"&&<CollaboratorAccountSheet close={close} saved={async()=>{
-      const message=await refresh().then(
-        ()=>"Compte collaborateur créé.",
-        ()=>"Compte créé. Actualisez les paramètres pour voir le nouveau membre.",
-      );
-      await finish(message);
-    }}/>}
+    {!!member.director&&panel==="compte"&&<CollaboratorAccountSheet close={close} saved={()=>refreshAndFinish("Compte collaborateur créé.")}/>}
+    {!!member.director&&panel==="habilitation"&&<TeamPermissionsSheet people={data.people} close={close}
+      saved={()=>refreshAndFinish("Habilitation enregistrée.")}/>}
     {!!member.director&&(panel==="delegation"||panel==="reception")&&<AdministrationSheet panel={panel} data={data}
       save={async()=>{await refresh();await finish("Paramètres enregistrés.");}} close={close}/>}
   </>;
@@ -140,7 +146,7 @@ export function TeamSettings({data,member,refresh}:{data:TeamData;member:Member;
 function AdministrationSheet({panel,data,save,close}:{
   panel:AdministrationPanel;data:TeamData;save:()=>Promise<void>;close:()=>void;
 }){
-  const peopleOptions=data.people.map(({id,name,director,pastoral})=>({value:String(id),label:name,director,pastoral}));
+  const peopleOptions=data.people.map(person=>({value:String(person.id),label:teamAccountLabel(person),director:person.director,pastoral:person.pastoral}));
   const submit=async(body:unknown)=>{await api(`/equipe/${panel}`,body);await save();};
   return <EditorSheet title={panel==="delegation"?"Délégation de l’organigramme":"Réception des inscriptions"} description="Paramètres" close={close}>
     {panel==="delegation"?<DataForm label="Enregistrer la délégation" onSubmit={form=>submit({deputy:Number(text(form,"deputy"))||null,delegate:form.has("delegate")})}>
@@ -152,6 +158,7 @@ function AdministrationSheet({panel,data,save,close}:{
         options={[closedIntake,...peopleOptions.filter(person=>person.pastoral)]}/></Field>
       <Field label="Présentation des enfants"><FormSelect name="children" defaultValue={String(data.config?.child_intake??"")}
         options={[closedIntake,...peopleOptions]}/></Field>
+      <p className="footnote">Le référent mariage doit pouvoir consigner les décisions pastorales. Les inscriptions enfants demandent aussi une cérémonie à venir ouverte aux inscriptions.</p>
     </DataForm>}
   </EditorSheet>;
 }

@@ -607,9 +607,9 @@ export async function verifyBrowser(base,password) {
     await admin.getByRole("button",{name:"Enregistrer le pointage",exact:true}).waitFor();
     await admin.getByRole("navigation",{name:"Navigation secondaire"}).getByRole("link",{name:"Paramètres"}).click();
     await admin.getByRole("button",{name:"Gérer la délégation"}).waitFor();
-    await checkActionRows(admin,2);
+    await checkActionRows(admin,3);
     await admin.setViewportSize({width:320,height:740});
-    await checkActionRows(admin,2);
+    await checkActionRows(admin,3);
     await admin.getByRole("button",{name:"Gérer la délégation"}).click();
     const delegation=admin.getByRole("dialog",{name:"Délégation de l’organigramme"});
     await delegation.getByRole("combobox",{name:"Adjoint"}).waitFor();
@@ -697,12 +697,47 @@ export async function verifyBrowser(base,password) {
     await accountSheet.getByRole("button",{name:"Créer le compte",exact:true}).click();
     await admin.getByRole("status").filter({hasText:/^Compte collaborateur créé\.$/}).waitFor();
 
+    await admin.getByRole("button",{name:"Habilitations",exact:true}).click();
+    const permissions=admin.getByRole("dialog",{name:"Habilitations de l’équipe"});
+    await permissions.getByRole("combobox",{name:"Collaborateur"}).click();
+    await admin.getByRole("option",{name:`Collaboration interface · ${email}`,exact:true}).click();
+    const pastoral=permissions.getByRole("switch",{name:"Consigner les décisions pastorales",exact:true});
+    await pastoral.waitFor();
+    assert.equal(await pastoral.getAttribute("aria-checked"),"false");
+    await pastoral.click();
+    await audit(admin,"19-habilitations-mobile");
+    await permissions.getByRole("button",{name:"Enregistrer l’habilitation",exact:true}).click();
+    await admin.getByRole("status").filter({hasText:/^Habilitation enregistrée\.$/}).waitFor();
+    await admin.getByRole("button",{name:"Réception des inscriptions"}).click();
+    const marriageRef=reception.getByRole("combobox",{name:"EP1MR et EP1MT"});
+    await marriageRef.click();
+    await admin.getByRole("option",{name:`Collaboration interface · ${email}`,exact:true}).click();
+    await reception.getByRole("combobox",{name:"Présentation des enfants",exact:true}).click();
+    await admin.getByRole("option",{name:/^Événements · /}).click();
+    await reception.getByRole("button",{name:"Enregistrer",exact:true}).click();
+    await admin.getByText("Paramètres enregistrés.",{exact:true}).waitFor();
+    const teamData=(await (await admin.request.get(base+"/api/vdc/espace")).json()).team;
+    const marriageRefId=teamData.people.find(person=>person.email===email).id;
+    assert.equal(teamData.config.marriage_intake,marriageRefId);
+    assert.equal(teamData.config.child_intake,4);
+    const received=await fetch(base+"/api/vdc/inscriptions/regularisation",{
+      method:"POST",headers:{Origin:base,"Content-Type":"application/json"},
+      body:JSON.stringify({answers:{first:"Réception",last:"Interface",phone:"0000000000",campus:"Non"}}),
+    });
+    assert.equal(received.status,201);
+
     const collaborator=await browser.newPage({viewport:{width:320,height:740}});
     await signIn(collaborator,email,"/connexion/",initialPassword);
+    const receivedCase=(await (await collaborator.request.get(base+"/api/vdc/espace")).json()).cases
+      .find(row=>row.title==="Réception Interface");
+    assert.equal(receivedCase?.ref,marriageRefId);
+    const receivedDetail=await (await collaborator.request.get(base+"/api/vdc/dossiers/"+receivedCase.id)).json();
+    assert.equal(receivedDetail.pastoral,true);
     await collaborator.goto(base+"/parametres/");
     const changePassword=collaborator.getByRole("button",{name:"Changer le mot de passe",exact:true});
     await changePassword.waitFor();
     assert.equal(await collaborator.getByRole("button",{name:"Créer un compte",exact:true}).count(),0);
+    assert.equal(await collaborator.getByRole("button",{name:"Habilitations",exact:true}).count(),0);
     await changePassword.click();
     const passwordSheet=collaborator.getByRole("dialog",{name:"Changer le mot de passe"});
     await passwordSheet.getByLabel("Mot de passe actuel",{exact:true}).fill(initialPassword);
@@ -723,7 +758,7 @@ export async function verifyBrowser(base,password) {
     await signIn(freshLogin,email,"/connexion/",newPassword);
     await freshLogin.close();
     assert.deepEqual(errors,[]);
-    console.log("Navigateur : navigation, droits, inscriptions, cérémonies, notes, pointage, impression, comptes et mots de passe. Aucun écart axe sur dix-huit vues.");
+    console.log("Navigateur : navigation, droits, inscriptions, cérémonies, notes, pointage, impression, comptes et habilitations. Aucun écart axe sur dix-neuf vues.");
   } catch(error) {
     if(screenshotDir)for(const [i,page] of browser.contexts().flatMap(context=>context.pages()).entries()){
       await page.screenshot({path:join(screenshotDir,`echec-${i}.png`),fullPage:true}).catch(()=>{});

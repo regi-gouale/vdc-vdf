@@ -18,7 +18,7 @@ export async function birthdayList(db:Database):Promise<Birthday[]> {
 }
 export async function team(db:Database,m:Member) {
   const [config,people,assignments,birthdays,ceremonies]=await Promise.all([
-    settings(db),all<TeamPerson>(db,`SELECT m.id,m.name,m.director,m.deputy,m.pastoral,p.version AS photo_version
+    settings(db),all<TeamPerson>(db,`SELECT m.id,m.name,m.director,m.deputy,m.pastoral,p.version AS photo_version${m.director?",m.email":""}
       FROM member m LEFT JOIN member_photo p ON p.member_id=m.id ORDER BY m.name`),
     all<{member_id:number;name:string;pole:string;role:string}>(db,"SELECT a.*,m.name FROM assignment a JOIN member m ON m.id=a.member_id ORDER BY m.name"),
     birthdayList(db),all<Ceremony>(db,"SELECT id,day,place,open FROM ceremony ORDER BY (day<?),day",today()),
@@ -81,6 +81,16 @@ export async function teamUpdate(db:Database,m:Member,op:string,input:Record<str
       target,data.day,data.place,+data.open,m.id).run();
   }
   if(!m.director) throw forbidden();
+  if(op==="habilitation"){
+    const {target,pastoral}=z.strictObject({target:personId,pastoral:z.boolean()}).parse(input);
+    const updated=await execute(db,`UPDATE member SET pastoral=? WHERE id=? AND director=0
+      AND (?=1 OR NOT EXISTS(SELECT 1 FROM settings WHERE id=1 AND marriage_intake=?))
+      RETURNING id`,+pastoral,target,+pastoral,target).first();
+    if(updated)return updated;
+    if(!await select(db,"SELECT id FROM member WHERE id=? AND director=0",target))
+      throw invalid("Sélectionnez un collaborateur de l’équipe.");
+    throw conflict("Choisissez un autre référent mariage ou fermez les inscriptions mariage avant de retirer cette habilitation.");
+  }
   if(op==="delegation"){
     const {deputy,delegate}=z.object({deputy:personId.nullable(),delegate:z.boolean()}).parse(input);
     if(deputy&&!await select(db,"SELECT id FROM member WHERE id=? AND director=0",deputy)) throw invalid("Sélectionnez un adjoint.");
@@ -91,9 +101,14 @@ export async function teamUpdate(db:Database,m:Member,op:string,input:Record<str
   }
   if(op==="reception"){
     const {marriage,children}=z.object({marriage:personId.nullable(),children:personId.nullable()}).parse(input);
+    const updated=await execute(db,`UPDATE settings SET marriage_intake=?,child_intake=? WHERE id=1
+      AND (? IS NULL OR EXISTS(SELECT 1 FROM member WHERE id=? AND pastoral=1))
+      AND (? IS NULL OR EXISTS(SELECT 1 FROM member WHERE id=?))
+      RETURNING id`,marriage,children,marriage,marriage,children,children).first();
+    if(updated)return updated;
     if(marriage&&!await select(db,"SELECT id FROM member WHERE id=? AND pastoral=1",marriage)) throw invalid("Le référent mariage doit pouvoir consigner les décisions pastorales.");
     if(children&&!await select(db,"SELECT id FROM member WHERE id=?",children)) throw invalid("Sélectionnez un référent de présentation.");
-    return execute(db,"UPDATE settings SET marriage_intake=?,child_intake=? WHERE id=1",marriage,children).run();
+    throw conflict("Rechargez les paramètres avant de choisir les référents.");
   }
   throw forbidden();
 }

@@ -45,6 +45,8 @@ test("les routes déclarent les méthodes nécessaires",()=>{
   assert.equal(permitted("auth/change-password","GET"),false);
   assert.equal(permitted("vdc/equipe/compte","POST"),true);
   assert.equal(permitted("vdc/equipe/compte","GET"),false);
+  assert.equal(permitted("vdc/equipe/habilitation","POST"),true);
+  assert.equal(permitted("vdc/equipe/habilitation","GET"),false);
   assert.equal(permitted("vdc/dossiers/123/decider","GET"),false);
   assert.equal(permitted("vdc/dossiers/123/decider","POST"),true);
   assert.equal(permitted("vdc/dossiers/123/notes","POST"),true);

@@ -1,13 +1,18 @@
 "use client";
 
+import {useId,useState} from "react";
 import {api} from "@/lib/api";
 import {authClient} from "@/lib/auth-client";
 import {passwordMaxLength,passwordMinLength} from "@/lib/account-password";
-import {DataForm,Field,text} from "./forms";
+import type {TeamPerson} from "@/lib/types";
+import {DataForm,Field,FormSelect,text} from "./forms";
 import {EditorSheet} from "./editor-sheet";
+import {FieldLabel} from "./ui/field";
 import {Input} from "./ui/input";
+import {Switch} from "./ui/switch";
 
 type AccountSheetProps={close:()=>void;saved:()=>Promise<void>};
+export const teamAccountLabel=({name,email}:TeamPerson)=>email?`${name} · ${email}`:name;
 
 const newPasswordInput={
   type:"password",
@@ -47,5 +52,34 @@ export function CollaboratorAccountSheet({close,saved}:AccountSheetProps){
       <Field label="Nom d’affichage (facultatif)"><Input name="name" autoComplete="off" maxLength={120}/></Field>
       <p className="footnote">Au moins {passwordMinLength} caractères. Le collaborateur pourra changer son mot de passe après connexion.</p>
     </DataForm>
+  </EditorSheet>;
+}
+
+export function TeamPermissionsSheet({people,close,saved}:AccountSheetProps&{people:TeamPerson[]}){
+  const [selection,setSelection]=useState<{target:number;pastoral:boolean}|null>(null);
+  const switchId=useId(),descriptionId=useId();
+  const collaborators=people.filter(person=>!person.director);
+  return <EditorSheet title="Habilitations de l’équipe" description="Comptes de l’équipe" close={close}>
+    <div className="stack">
+      {collaborators.length?<Field label="Collaborateur">
+        <FormSelect value={selection?String(selection.target):null}
+          options={collaborators.map(person=>({value:String(person.id),label:teamAccountLabel(person)}))}
+          onValueChange={value=>{
+            const person=collaborators.find(item=>String(item.id)===value);
+            setSelection(person?{target:person.id,pastoral:!!person.pastoral}:null);
+          }}/>
+      </Field>:<p className="footnote">Créez un compte collaborateur pour lui attribuer une habilitation.</p>}
+      {selection&&<DataForm label="Enregistrer l’habilitation" onSubmit={async()=>{
+        await api("/equipe/habilitation",selection);
+        await saved();
+      }}>
+        <div className="flex min-h-11 items-center justify-between gap-4">
+          <FieldLabel htmlFor={switchId}>Consigner les décisions pastorales</FieldLabel>
+          <Switch id={switchId} aria-describedby={descriptionId} checked={selection.pastoral}
+            onCheckedChange={pastoral=>setSelection({...selection,pastoral})}/>
+        </div>
+        <p id={descriptionId} className="footnote">Cette habilitation permet de consigner les décisions des pasteurs et de confirmer les dates de bénédiction sur les dossiers que la personne peut modifier.</p>
+      </DataForm>}
+    </div>
   </EditorSheet>;
 }
