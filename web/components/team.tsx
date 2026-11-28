@@ -13,14 +13,14 @@ import {Checkbox} from "./ui/checkbox";
 import {Button,buttonVariants} from "./ui/button";
 import {Card} from "./ui/card";
 import {EditorSheet} from "./editor-sheet";
-import {CollaboratorAccountSheet,PasswordChangeSheet,TeamPermissionsSheet,teamAccountLabel} from "./account-settings";
+import {CollaboratorAccountSheet,PasswordChangeSheet,ProfileNameSheet,TeamPermissionsSheet,teamAccountLabel} from "./account-settings";
 import {MemberAvatar} from "./member-avatar";
 import {ProfilePhotoEditor} from "./profile-photo-editor";
 import {BirthdayList,type TeamData} from "./workspace";
 
 const administrationPanels=["delegation","reception"] as const;
 type AdministrationPanel=(typeof administrationPanels)[number];
-type SettingsPanel=AdministrationPanel|"mot-de-passe"|"compte"|"habilitation";
+type SettingsPanel=AdministrationPanel|"nom"|"mot-de-passe"|"compte"|"habilitation";
 type Panel="anniversaire"|"organigramme"|"photo"|AdministrationPanel;
 const monthNames=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const emptyDateOption={value:"",label:"Choisir…"};
@@ -90,7 +90,7 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
 }
 
 export function TeamSettings({data,member,refresh}:{data:TeamData;member:Member;refresh:()=>Promise<void>}){
-  const [panel,setPanel]=useQueryState("ouvrir",parseAsStringEnum<SettingsPanel>(["mot-de-passe","compte","habilitation",...administrationPanels]));
+  const [panel,setPanel]=useQueryState("ouvrir",parseAsStringEnum<SettingsPanel>(["nom","mot-de-passe","compte","habilitation",...administrationPanels]));
   const [saved,setSaved]=useState("");
   const open=(value:SettingsPanel)=>{setSaved("");void setPanel(value);};
   const close=()=>void setPanel(null);
@@ -116,7 +116,11 @@ export function TeamSettings({data,member,refresh}:{data:TeamData;member:Member;
       </Card>
       <Card className="panel">
         <h2>Mon compte</h2>
-        <Button className="self-start" variant="outline" onClick={()=>open("mot-de-passe")}>Changer le mot de passe</Button>
+        <p className="min-w-0 wrap-anywhere text-sm">{member.name}</p>
+        <div className="actions">
+          <Button variant="outline" onClick={()=>open("nom")}>Modifier le nom</Button>
+          <Button variant="outline" aria-label="Changer le mot de passe" onClick={()=>open("mot-de-passe")}>Mot de passe</Button>
+        </div>
       </Card>
       {!!member.director&&<Card className="panel">
         <h2>Administration</h2>
@@ -134,6 +138,7 @@ export function TeamSettings({data,member,refresh}:{data:TeamData;member:Member;
       </Card>}
     </div>
     <p role="status" className={saved?"notice":"sr-only"}>{saved}</p>
+    {panel==="nom"&&<ProfileNameSheet name={member.name} close={close} saved={()=>refreshAndFinish("Nom modifié.")}/>}
     {panel==="mot-de-passe"&&<PasswordChangeSheet close={close} saved={()=>finish("Mot de passe modifié.")}/>}
     {!!member.director&&panel==="compte"&&<CollaboratorAccountSheet close={close} saved={()=>refreshAndFinish("Compte collaborateur créé.")}/>}
     {!!member.director&&panel==="habilitation"&&<TeamPermissionsSheet people={data.people} close={close}

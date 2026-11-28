@@ -48,7 +48,7 @@ export async function handleBusiness(req:Request,parts:string[]){
       const {active,ceremonies}=await intake(db,kind);
       return respond({active,ceremonies});
     }
-    if(!current) throw new HttpError(401,"Connectez-vous pour accéder à l’espace équipe.");
+    if(!current||!session) throw new HttpError(401,"Connectez-vous pour accéder à l’espace équipe.");
     if(parts[0]==="repertoire-couples"){
       if(parts.length===1&&!post)return respond(await directoryList(db,url.searchParams));
       if(parts.length===1){await createCouple(db,await jsonBody(req));return respond({ok:true},201);}
@@ -74,7 +74,7 @@ export async function handleBusiness(req:Request,parts:string[]){
       return respond({ok:true});
     }
     if(parts[0]==="equipe"&&parts.length===2&&post){
-      await teamUpdate(db,current,parts[1],await jsonBody(req));
+      await teamUpdate(db,current,session.user.id,parts[1],await jsonBody(req));
       return respond({ok:true});
     }
     throw missing();

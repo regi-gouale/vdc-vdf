@@ -22,6 +22,18 @@ const newPasswordInput={
   required:true,
 };
 
+export function ProfileNameSheet({name,close,saved}:AccountSheetProps&{name:string}){
+  return <EditorSheet title="Modifier mon nom" description="Mon compte" close={close}>
+    <DataForm label="Enregistrer mon nom" onSubmit={async form=>{
+      await api("/equipe/nom",{name:text(form,"name").trim()});
+      await saved();
+    }}>
+      <Field label="Nom d’affichage"><Input name="name" defaultValue={name} autoComplete="name" maxLength={120} required/></Field>
+      <p className="footnote">Ce nom apparaît dans l’équipe et sur les dossiers que vous suivez.</p>
+    </DataForm>
+  </EditorSheet>;
+}
+
 export function PasswordChangeSheet({close,saved}:AccountSheetProps){
   return <EditorSheet title="Changer le mot de passe" description="Mon compte" close={close}>
     <DataForm label="Enregistrer le mot de passe" onSubmit={async form=>{

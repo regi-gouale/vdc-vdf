@@ -607,9 +607,9 @@ export async function verifyBrowser(base,password) {
     await admin.getByRole("button",{name:"Enregistrer le pointage",exact:true}).waitFor();
     await admin.getByRole("navigation",{name:"Navigation secondaire"}).getByRole("link",{name:"Paramètres"}).click();
     await admin.getByRole("button",{name:"Gérer la délégation"}).waitFor();
-    await checkActionRows(admin,3);
+    await checkActionRows(admin,4);
     await admin.setViewportSize({width:320,height:740});
-    await checkActionRows(admin,3);
+    await checkActionRows(admin,4);
     await admin.getByRole("button",{name:"Gérer la délégation"}).click();
     const delegation=admin.getByRole("dialog",{name:"Délégation de l’organigramme"});
     await delegation.getByRole("combobox",{name:"Adjoint"}).waitFor();
@@ -763,6 +763,20 @@ export async function verifyBrowser(base,password) {
     await changePassword.waitFor();
     assert.equal(await collaborator.getByRole("button",{name:"Créer un compte",exact:true}).count(),0);
     assert.equal(await collaborator.getByRole("button",{name:"Habilitations",exact:true}).count(),0);
+    await checkActionRows(collaborator,2);
+    await collaborator.getByRole("button",{name:"Modifier le nom",exact:true}).click();
+    const nameSheet=collaborator.getByRole("dialog",{name:"Modifier mon nom"});
+    const nameField=nameSheet.getByRole("textbox",{name:"Nom d’affichage"});
+    assert.equal(await nameField.inputValue(),"Collaboration interface");
+    const newName="Émilie de Recette";
+    await nameField.fill(newName);
+    await audit(collaborator,"20-nom-affichage-mobile");
+    await nameSheet.getByRole("button",{name:"Enregistrer mon nom",exact:true}).click();
+    await collaborator.getByRole("status").filter({hasText:/^Nom modifié\.$/}).waitFor();
+    await collaborator.locator('[data-slot="card"]').filter({has:collaborator.getByRole("heading",{name:"Mon compte"})})
+      .getByText(newName,{exact:true}).waitFor();
+    const renamedDetail=await (await collaborator.request.get(base+"/api/vdc/dossiers/"+receivedCase.id)).json();
+    assert.equal(renamedDetail.ref_name,newName);
     await changePassword.click();
     const passwordSheet=collaborator.getByRole("dialog",{name:"Changer le mot de passe"});
     await passwordSheet.getByLabel("Mot de passe actuel",{exact:true}).fill(initialPassword);
@@ -783,7 +797,7 @@ export async function verifyBrowser(base,password) {
     await signIn(freshLogin,email,"/connexion/",newPassword);
     await freshLogin.close();
     assert.deepEqual(errors,[]);
-    console.log("Navigateur : navigation, droits, inscriptions, cérémonies, notes, pointage, impression, comptes et habilitations. Aucun écart axe sur dix-neuf vues.");
+    console.log("Navigateur : navigation, droits, inscriptions, cérémonies, notes, pointage, impression, comptes et habilitations. Aucun écart axe sur vingt vues.");
   } catch(error) {
     if(screenshotDir)for(const [i,page] of browser.contexts().flatMap(context=>context.pages()).entries()){
       await page.screenshot({path:join(screenshotDir,`echec-${i}.png`),fullPage:true}).catch(()=>{});

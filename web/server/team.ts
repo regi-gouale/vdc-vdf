@@ -26,8 +26,9 @@ export async function team(db:Database,m:Member) {
   return {people,assignments,birthdays,ceremonies,manage:!!(m.director||m.deputy&&config?.delegate),config:m.director?config:null};
 }
 const personId=z.number().int().positive();
+const displayName=z.string().trim().max(120,"Le nom d’affichage est trop long.");
 const collaboratorSchema=z.strictObject({
-  name:z.string().trim().max(120,"Le nom d’affichage est trop long.").optional(),
+  name:displayName.optional(),
   email:z.string().trim().toLowerCase().pipe(z.email("Vérifiez l’adresse e-mail.").max(254)),
   password:z.string().min(passwordMinLength,`Utilisez au moins ${passwordMinLength} caractères.`)
     .max(passwordMaxLength,`Utilisez au maximum ${passwordMaxLength} caractères.`),
@@ -49,7 +50,17 @@ async function createCollaborator(db:Database,input:Record<string,unknown>){
   if(!user.meta.changes)throw conflict("Cette adresse e-mail est déjà utilisée dans l’équipe.");
 }
 
-export async function teamUpdate(db:Database,m:Member,op:string,input:Record<string,unknown>){
+export async function teamUpdate(db:Database,m:Member,userId:string,op:string,input:Record<string,unknown>){
+  if(op==="nom"){
+    const {name}=z.strictObject({name:displayName.min(1,"Saisissez votre nom d’affichage.")}).parse(input);
+    const [,member]=await db.batch([
+      execute(db,`UPDATE "user" SET name=?,updatedAt=? WHERE id=?
+        AND EXISTS(SELECT 1 FROM member WHERE id=? AND email=lower("user".email))`,name,Date.now(),userId,m.id),
+      execute(db,"UPDATE member SET name=? WHERE id=? AND changes()=1",name,m.id),
+    ]);
+    if(!member.meta.changes)throw conflict("Rechargez votre compte avant de modifier votre nom.");
+    return;
+  }
   if(op==="compte"){
     if(!m.director)throw forbidden();
     return createCollaborator(db,input);
