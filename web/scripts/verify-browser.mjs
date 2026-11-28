@@ -524,7 +524,7 @@ export async function verifyBrowser(base,password) {
     await notesDialog.getByText("Suivi pastoral privé",{exact:true}).waitFor();
     await composer.fill(body);
     await notesDialog.getByRole("button",{name:"Ajouter la note"}).click();
-    const recorded=notesDialog.getByText(new RegExp(title));
+    const recorded=notesDialog.getByRole("listitem").getByText(new RegExp(title));
     await recorded.waitFor();
     await deepLink.waitForFunction(()=>{
       const viewport=document.querySelector('[data-slot="scroll-area-viewport"]');
@@ -539,7 +539,7 @@ export async function verifyBrowser(base,password) {
     assert.equal(await editing.inputValue(),body);
     await editing.fill("Compte rendu corrigé");
     await notesDialog.getByRole("button",{name:"Enregistrer",exact:true}).click();
-    await notesDialog.getByText("Compte rendu corrigé",{exact:true}).waitFor();
+    await notesDialog.getByRole("listitem").getByText("Compte rendu corrigé",{exact:true}).waitFor();
     assert.equal(await composer.inputValue(),"Brouillon de la prochaine note");
     assert.equal(await notesDialog.getByRole("listitem").count(),4);
     await notesDialog.getByRole("button",{name:"Modifier la note 1",exact:true}).click();
@@ -582,10 +582,12 @@ export async function verifyBrowser(base,password) {
     await oversightNotes.getByRole("button",{name:"Modifier la note 4",exact:true}).click();
     await oversightNotes.getByRole("textbox",{name:"Modifier la note",exact:true}).fill("Compte rendu complété par la responsable");
     await oversightNotes.getByRole("button",{name:"Enregistrer",exact:true}).click();
-    await oversightNotes.getByText("Compte rendu complété par la responsable",{exact:true}).waitFor();
+    await oversightNotes.getByRole("listitem").getByText("Compte rendu complété par la responsable",{exact:true}).waitFor();
     await oversightNotes.getByRole("textbox",{name:"Nouvelle note",exact:true}).fill("Note ajoutée par la responsable");
+    const directorSaved=admin.waitForResponse(response=>response.request().method()==="POST"&&response.url().endsWith("/notes"));
     await oversightNotes.getByRole("button",{name:"Ajouter la note",exact:true}).click();
-    await oversightNotes.getByText("Note ajoutée par la responsable",{exact:true}).waitFor();
+    assert.equal((await directorSaved).status(),200);
+    await oversightNotes.getByRole("listitem").getByText("Note ajoutée par la responsable",{exact:true}).waitFor();
     await admin.waitForURL(url=>url.searchParams.get("ouvrir")==="note");
     await admin.reload();
     await oversightNotes.getByText("Compte rendu complété par la responsable",{exact:true}).waitFor();
