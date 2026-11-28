@@ -1,5 +1,7 @@
 import type {Database} from "./d1.ts";
+import {hashPassword} from "better-auth/crypto";
 import {z} from "zod";
+import {passwordMaxLength,passwordMinLength} from "../lib/account-password.ts";
 import {id,isoDay,poles,required,roles,today} from "../lib/domain.ts";
 import type {Birthday,Ceremony,Member,TeamPerson} from "../lib/types.ts";
 import {all,conflict,execute,forbidden,invalid,select,settings} from "./lib.ts";
@@ -24,7 +26,34 @@ export async function team(db:Database,m:Member) {
   return {people,assignments,birthdays,ceremonies,manage:!!(m.director||m.deputy&&config?.delegate),config:m.director?config:null};
 }
 const personId=z.number().int().positive();
+const collaboratorSchema=z.strictObject({
+  name:z.string().trim().max(120,"Le nom d’affichage est trop long.").optional(),
+  email:z.string().trim().toLowerCase().pipe(z.email("Vérifiez l’adresse e-mail.").max(254)),
+  password:z.string().min(passwordMinLength,`Utilisez au moins ${passwordMinLength} caractères.`)
+    .max(passwordMaxLength,`Utilisez au maximum ${passwordMaxLength} caractères.`),
+});
+
+async function createCollaborator(db:Database,input:Record<string,unknown>){
+  const {name,email,password}=collaboratorSchema.parse(input);
+  const userId=crypto.randomUUID(),accountId=crypto.randomUUID(),now=Date.now();
+  const passwordHash=await hashPassword(password);
+  const [user]=await db.batch([
+    execute(db,`INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt)
+      SELECT ?,?,?,0,?,? WHERE NOT EXISTS(SELECT 1 FROM "user" WHERE lower(email)=?)
+      AND NOT EXISTS(SELECT 1 FROM member WHERE lower(email)=?)`,userId,name||email.split("@")[0],email,now,now,email,email),
+    execute(db,`INSERT INTO account(id,userId,accountId,providerId,password,createdAt,updatedAt)
+      SELECT ?,id,id,'credential',?,?,? FROM "user" WHERE id=?`,accountId,passwordHash,now,now,userId),
+    execute(db,`INSERT INTO member(email,name)
+      SELECT email,name FROM "user" WHERE id=?`,userId),
+  ]);
+  if(!user.meta.changes)throw conflict("Cette adresse e-mail est déjà utilisée dans l’équipe.");
+}
+
 export async function teamUpdate(db:Database,m:Member,op:string,input:Record<string,unknown>){
+  if(op==="compte"){
+    if(!m.director)throw forbidden();
+    return createCollaborator(db,input);
+  }
   const config=await settings(db);
   const manage=m.director||(m.deputy&&config?.delegate);
   if(op==="anniversaire"){

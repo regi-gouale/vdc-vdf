@@ -1,8 +1,10 @@
 import {betterAuth} from "better-auth/minimal";
+import {createAuthMiddleware} from "better-auth/api";
 import {drizzleAdapter} from "better-auth/adapters/drizzle";
 import {drizzle} from "drizzle-orm/d1";
 import type {D1Database} from "@cloudflare/workers-types";
 import * as schema from "../db/auth-schema.mjs";
+import {passwordMaxLength,passwordMinLength} from "../lib/account-password.ts";
 import type {Database} from "./d1.ts";
 
 export function authentication(db:Database,origin:string,secret:string,ipHeader:string){
@@ -12,7 +14,12 @@ export function authentication(db:Database,origin:string,secret:string,ipHeader:
   return betterAuth({
     secret,baseURL:origin,trustedOrigins:[origin],
     database:drizzleAdapter(orm,{provider:"sqlite",schema,transaction:false}),
-    emailAndPassword:{enabled:true,disableSignUp:true,minPasswordLength:12},
+    emailAndPassword:{enabled:true,disableSignUp:true,minPasswordLength:passwordMinLength,maxPasswordLength:passwordMaxLength},
+    hooks:{
+      before:createAuthMiddleware(async ctx=>{
+        if(ctx.path==="/change-password")return {context:{body:{...ctx.body,revokeOtherSessions:true}}};
+      }),
+    },
     session:{expiresIn:8*60*60,updateAge:60*60},
     rateLimit:{enabled:secure,storage:"database"},
     advanced:{useSecureCookies:secure,ipAddress:{ipAddressHeaders:[ipHeader]}},

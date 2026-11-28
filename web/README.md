@@ -28,6 +28,10 @@ Pour lancer un aperçu interactif, créer `.dev.vars` avec `BETTER_AUTH_URL=http
 3. Créer les identifiants Better Auth pour chaque membre avec le même e-mail. Saisir le mot de passe dans l’environnement du terminal sous `VDC_ACCOUNT_PASSWORD`, puis lancer `npm run account -- --local --email adresse@example.test --nom "Nom du membre"`. Pour une base sans import, utiliser `--responsable` pour Leslie et `--decisions-pastorales` pour Ruth. Les profils importés gardent leurs rôles. Les mots de passe et sessions Flask sont remplacés par de nouveaux identifiants Better Auth.
 4. Vérifier sur la destination les comptes, le nombre de dossiers et d’affectations, la capacité à ouvrir une note privée avec le compte référent et les trois formulaires avant de communiquer les liens.
 
+## Gérer les accès de l’équipe
+
+Le responsable crée des comptes collaborateurs dans **Paramètres → Comptes de l’équipe** avec une adresse e-mail et un mot de passe initial. Chaque membre peut ensuite changer son propre mot de passe dans **Paramètres → Mon compte**. Le changement ferme les autres sessions du compte.
+
 ## Préparer la livraison
 
 Vercel exécute Next.js, y compris Better Auth et les traitements métier. Le serveur interroge D1 avec un [jeton côté serveur](https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/query/). Miniflare sert à la recette et à la démonstration locales. Wrangler sert à gérer le schéma et les données D1.

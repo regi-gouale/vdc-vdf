@@ -52,11 +52,11 @@ export async function verifyBrowser(base,password) {
     });
     assert.deepEqual(wrappedActions,[],name+" contient des libellés coupés");
   };
-  const signIn=async(page,member,destination="/connexion/")=>{
+  const signIn=async(page,member,destination="/connexion/",secret=password)=>{
     await page.goto(base+destination);
-    await page.getByLabel("Adresse e-mail").fill(`member${member}@example.test`);
+    await page.getByLabel("Adresse e-mail").fill(typeof member==="number"?`member${member}@example.test`:member);
     assert.equal(await page.getByRole("banner").count(),0,"La page de connexion est sans en-tête.");
-    await page.getByLabel("Mot de passe").fill(password);
+    await page.getByLabel("Mot de passe").fill(secret);
     if(page.viewportSize().width===320)await checkActionRows(page,1);
     await page.getByRole("button",{name:"Se connecter"}).click();
     if(destination==="/connexion/")await page.getByRole("heading",{name:"Accueil",exact:true}).waitFor();
@@ -684,8 +684,46 @@ export async function verifyBrowser(base,password) {
     await past.getByRole("link",{name:/Ville historique/}).waitFor();
     assert.equal(await restrictedCreate.isDisabled(),true);
     assert.equal(await desktop.getByRole("button",{name:/Modifier la cérémonie/}).count(),0);
+
+    const email="collaborateur-interface@example.test";
+    const initialPassword="Vdc-interface-initial-2026",newPassword="Vdc-interface-nouveau-2026";
+    await admin.goto(base+"/parametres/");
+    await admin.getByRole("button",{name:"Créer un compte",exact:true}).click();
+    const accountSheet=admin.getByRole("dialog",{name:"Créer un compte collaborateur"});
+    await accountSheet.getByLabel("Adresse e-mail", {exact:true}).fill(email);
+    await accountSheet.getByLabel("Mot de passe initial",{exact:true}).fill(initialPassword);
+    await accountSheet.getByLabel("Nom d’affichage (facultatif)",{exact:true}).fill("Collaboration interface");
+    await audit(admin,"17-compte-collaborateur-mobile");
+    await accountSheet.getByRole("button",{name:"Créer le compte",exact:true}).click();
+    await admin.getByRole("status").filter({hasText:/^Compte collaborateur créé\.$/}).waitFor();
+
+    const collaborator=await browser.newPage({viewport:{width:320,height:740}});
+    await signIn(collaborator,email,"/connexion/",initialPassword);
+    await collaborator.goto(base+"/parametres/");
+    const changePassword=collaborator.getByRole("button",{name:"Changer le mot de passe",exact:true});
+    await changePassword.waitFor();
+    assert.equal(await collaborator.getByRole("button",{name:"Créer un compte",exact:true}).count(),0);
+    await changePassword.click();
+    const passwordSheet=collaborator.getByRole("dialog",{name:"Changer le mot de passe"});
+    await passwordSheet.getByLabel("Mot de passe actuel",{exact:true}).fill(initialPassword);
+    await passwordSheet.getByLabel("Nouveau mot de passe",{exact:true}).fill(newPassword);
+    const confirmation=passwordSheet.getByLabel("Confirmer le nouveau mot de passe",{exact:true});
+    await confirmation.fill(initialPassword);
+    await audit(collaborator,"18-mot-de-passe-mobile");
+    const savePassword=passwordSheet.getByRole("button",{name:"Enregistrer le mot de passe",exact:true});
+    await savePassword.click();
+    await passwordSheet.getByRole("alert").getByText("Les nouveaux mots de passe ne correspondent pas.",{exact:true}).waitFor();
+    await confirmation.fill(newPassword);
+    await savePassword.click();
+    await collaborator.getByRole("status").filter({hasText:/^Mot de passe modifié\.$/}).waitFor();
+    await collaborator.goto(base+"/");
+    await collaborator.getByRole("heading",{name:"Accueil",exact:true}).waitFor();
+    await collaborator.close();
+    const freshLogin=await browser.newPage();
+    await signIn(freshLogin,email,"/connexion/",newPassword);
+    await freshLogin.close();
     assert.deepEqual(errors,[]);
-    console.log("Navigateur : navigation, droits, inscriptions, cérémonies, notes privées, pointage, impression et boutons sur une ligne. Aucun écart axe sur seize vues.");
+    console.log("Navigateur : navigation, droits, inscriptions, cérémonies, notes, pointage, impression, comptes et mots de passe. Aucun écart axe sur dix-huit vues.");
   } catch(error) {
     if(screenshotDir)for(const [i,page] of browser.contexts().flatMap(context=>context.pages()).entries()){
       await page.screenshot({path:join(screenshotDir,`echec-${i}.png`),fullPage:true}).catch(()=>{});

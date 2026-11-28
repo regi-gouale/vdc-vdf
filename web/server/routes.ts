@@ -1,4 +1,4 @@
-const authRoutes=new Map([["auth/sign-in/email","POST"],["auth/sign-out","POST"],["auth/get-session","GET"]]);
+const authRoutes=new Map([["auth/sign-in/email","POST"],["auth/sign-out","POST"],["auth/get-session","GET"],["auth/change-password","POST"]]);
 const applicationKinds="(?:fiances|regularisation|enfants)";
 const caseId="[a-zA-Z0-9-]{1,64}";
 const actions="(?:suivi|note|notes|contact|equipe|avancer|decider|date|informer|intervenants|enfant|presence|check)";
@@ -13,5 +13,5 @@ export function permitted(route:string,method:string) {
   if(isRoute(`vdc/dossiers/${caseId}`,route))return method==="GET";
   if(isRoute(`vdc/dossiers/${caseId}/${actions}`,route))return method==="POST";
   if(isRoute("vdc/equipe/photo/[1-9][0-9]{0,14}",route))return method==="GET";
-  return method==="POST"&&isRoute("vdc/equipe/(?:anniversaire|organigramme|delegation|reception|ceremonie|photo)",route);
+  return method==="POST"&&isRoute("vdc/equipe/(?:anniversaire|organigramme|delegation|reception|ceremonie|photo|compte)",route);
 }

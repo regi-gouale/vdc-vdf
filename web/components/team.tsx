@@ -13,12 +13,14 @@ import {Checkbox} from "./ui/checkbox";
 import {Button,buttonVariants} from "./ui/button";
 import {Card} from "./ui/card";
 import {EditorSheet} from "./editor-sheet";
+import {CollaboratorAccountSheet,PasswordChangeSheet} from "./account-settings";
 import {MemberAvatar} from "./member-avatar";
 import {ProfilePhotoEditor} from "./profile-photo-editor";
 import {BirthdayList,type TeamData} from "./workspace";
 
 const administrationPanels=["delegation","reception"] as const;
 type AdministrationPanel=(typeof administrationPanels)[number];
+type SettingsPanel=AdministrationPanel|"mot-de-passe"|"compte";
 type Panel="anniversaire"|"organigramme"|"photo"|AdministrationPanel;
 const monthNames=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
 const emptyDateOption={value:"",label:"Choisir…"};
@@ -88,8 +90,11 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
 }
 
 export function TeamSettings({data,member,refresh}:{data:TeamData;member:Member;refresh:()=>Promise<void>}){
-  const [panel,setPanel]=useQueryState("ouvrir",parseAsStringEnum<AdministrationPanel>([...administrationPanels]));
+  const [panel,setPanel]=useQueryState("ouvrir",parseAsStringEnum<SettingsPanel>(["mot-de-passe","compte",...administrationPanels]));
   const [saved,setSaved]=useState("");
+  const open=(value:SettingsPanel)=>{setSaved("");void setPanel(value);};
+  const close=()=>void setPanel(null);
+  const finish=async(message:string)=>{await setPanel(null);setSaved(message);};
   const profileLinkClass=cn(buttonVariants({variant:"outline"}),"min-h-11 md:min-h-8");
   return <>
     <h1>Paramètres</h1>
@@ -102,17 +107,33 @@ export function TeamSettings({data,member,refresh}:{data:TeamData;member:Member;
           <Link className={profileLinkClass} href="/equipe/?ouvrir=anniversaire">Mon anniversaire</Link>
         </div>
       </Card>
+      <Card className="panel">
+        <h2>Mon compte</h2>
+        <Button className="self-start" variant="outline" onClick={()=>open("mot-de-passe")}>Changer le mot de passe</Button>
+      </Card>
       {!!member.director&&<Card className="panel">
         <h2>Administration</h2>
         <div className="actions">
-          <Button variant="outline" aria-label="Gérer la délégation" onClick={()=>{setSaved("");void setPanel("delegation");}}>Délégation</Button>
-          <Button variant="outline" aria-label="Réception des inscriptions" onClick={()=>{setSaved("");void setPanel("reception");}}>Inscriptions</Button>
+          <Button variant="outline" aria-label="Gérer la délégation" onClick={()=>open("delegation")}>Délégation</Button>
+          <Button variant="outline" aria-label="Réception des inscriptions" onClick={()=>open("reception")}>Inscriptions</Button>
         </div>
-        <div role="status" className={saved?"footnote":"sr-only"}>{saved}</div>
+      </Card>}
+      {!!member.director&&<Card className="panel">
+        <h2>Comptes de l’équipe</h2>
+        <Button className="self-start" onClick={()=>open("compte")}>Créer un compte</Button>
       </Card>}
     </div>
-    {!!member.director&&panel&&<AdministrationSheet panel={panel} data={data}
-      save={async()=>{await refresh();await setPanel(null);setSaved("Paramètres enregistrés.");}} close={()=>void setPanel(null)}/>}
+    <p role="status" className={saved?"notice":"sr-only"}>{saved}</p>
+    {panel==="mot-de-passe"&&<PasswordChangeSheet close={close} saved={()=>finish("Mot de passe modifié.")}/>}
+    {!!member.director&&panel==="compte"&&<CollaboratorAccountSheet close={close} saved={async()=>{
+      const message=await refresh().then(
+        ()=>"Compte collaborateur créé.",
+        ()=>"Compte créé. Actualisez les paramètres pour voir le nouveau membre.",
+      );
+      await finish(message);
+    }}/>}
+    {!!member.director&&(panel==="delegation"||panel==="reception")&&<AdministrationSheet panel={panel} data={data}
+      save={async()=>{await refresh();await finish("Paramètres enregistrés.");}} close={close}/>}
   </>;
 }
 
