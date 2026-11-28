@@ -62,7 +62,20 @@ export async function verifyBrowser(base,password) {
   };
   const checkActionRows=async(page,expected,scope=page)=>{
     await page.evaluate(async()=>{await document.fonts.ready;});
-    const rows=await scope.locator(".actions").evaluateAll(groups=>groups.flatMap(group=>{
+    const rows=await scope.locator(".actions").evaluateAll(async groups=>{
+      // A sheet can be visible before its horizontal opening transition has finished.
+      const transitions=new Set();
+      for(const group of groups){
+        for(let element=group;element;element=element.parentElement){
+          for(const animation of element.getAnimations()){
+            if(animation.playState==="running"&&Number.isFinite(animation.effect?.getComputedTiming().endTime)){
+              transitions.add(animation.finished);
+            }
+          }
+        }
+      }
+      await Promise.allSettled(transitions);
+      return groups.flatMap(group=>{
       const actions=Array.from(group.children).filter(action=>action.matches("a,button")&&action.getClientRects().length);
       if(actions.length<2)return [];
       const container=group.getBoundingClientRect();
@@ -77,8 +90,14 @@ export async function verifyBrowser(base,password) {
           &&Math.abs(bounds.top+bounds.height/2-first.top-first.height/2)<1
           &&(index===0||actions[index-1].getBoundingClientRect().right<bounds.left);
       });
-      return [{aligned,labels:actions.map(action=>action.textContent.trim())}];
-    }));
+      return [{aligned,labels:actions.map(action=>action.textContent.trim()),
+        ...(aligned?{}:{viewport:innerWidth,container:[container.left,container.right],
+          positions:actions.map(action=>{
+            const {left,right,top,height}=action.getBoundingClientRect();
+            return {left,right,top,height};
+          })})}];
+      });
+    });
     const context=`${new URL(page.url()).pathname} à ${page.viewportSize().width} px`;
     assert.equal(rows.length,expected,context);
     assert.deepEqual(rows.filter(row=>!row.aligned),[],context);
