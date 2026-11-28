@@ -5,6 +5,8 @@ import {mkdtempSync,rmSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {hashPassword} from "better-auth/crypto";
+import {addDays,format,getDate,getMonth,parseISO,subYears} from "date-fns";
+import {today as parisToday} from "../lib/dates.ts";
 import {insert} from "./database.mjs";
 
 const dir=mkdtempSync(join(tmpdir(),"vdc-next-"));
@@ -24,17 +26,21 @@ try{
   run(["d1","migrations","apply","DB","--local","--persist-to",dir]);
   const sql=join(dir,"seed.sql");
   const now=Date.now();
+  const calendarDay=parseISO(parisToday(now));
+  const dayIn=days=>format(addDays(calendarDay,days),"yyyy-MM-dd");
   const rows=[];
   for(const [i,name] of ["Leslie","Ruth","Camille","Événements"].entries()){
     const number=i+1,id="account-"+number,email=`member${number}@example.test`;
-    rows.push(insert("member",{id:number,name,email,director:+(i===0),pastoral:+(i===1)}),
+    const birthday=addDays(calendarDay,[1,15,33,1][i]);
+    rows.push(insert("member",{id:number,name,email,director:+(i===0),pastoral:+(i===1),
+      birth_day:getDate(birthday),birth_month:getMonth(birthday)+1,show_birthday:+(i!==3)}),
       insert("user",{id,name,email,emailVerified:0,createdAt:now,updatedAt:now}),
       insert("account",{id:"credential-"+number,userId:id,accountId:id,providerId:"credential",password:passHash,createdAt:now,updatedAt:now}));
   }
-  const future=new Date(now+14*86400000).toISOString().slice(0,10);
-  const later=new Date(now+28*86400000).toISOString().slice(0,10);
-  const past=new Date(now-35*86400000).toISOString().slice(0,10);
-  const equalsTwo=String(Number(future.slice(0,4))-2)+future.slice(4);
+  const future=dayIn(14);
+  const later=dayIn(28);
+  const past=dayIn(-35);
+  const equalsTwo=format(subYears(parseISO(future),2),"yyyy-MM-dd");
   const legacyAnswers={
     first:"Inès",last:"Martin",campus:"Lyon",since:"Depuis la rentrée",baptism:"Oui, depuis 2 ans",
     partner:"Noé Bernard",partner_campus:"Lyon",partner_baptism:"En décembre 2021",family_agreement:"Non",
@@ -47,7 +53,7 @@ try{
     insert("dossier",{id:"couple",kind:"fiances",title:"Couple de recette",stage:4,ref:2,action:"Valider",answers:JSON.stringify(legacyAnswers),note:"Note réservée"}),
     insert("follower",{dossier_id:"couple",member_id:3}),
     insert("dossier",{id:"enfant-confirme",kind:"enfants",title:"Enfant confirmé de recette",ref:4,action:"Vérifier la présence",
-      event_id:"presentation",birth:new Date(now-180*86400000).toISOString().slice(0,10),participation:"confirmed",answers:"{}"}));
+      event_id:"presentation",birth:dayIn(-180),participation:"confirmed",answers:"{}"}));
   writeFileSync(sql,rows.join("\n"),{mode:0o600});
   run(["d1","execute","DB","--local","--persist-to",dir,"--file",sql]);
   server=spawn(process.execPath,["node_modules/next/dist/bin/next","start","--hostname","127.0.0.1","--port",String(port)],{
@@ -78,6 +84,8 @@ try{
     return response.headers.getSetCookie().map(value=>value.split(";")[0]).join("; ");
   };
   const [ruth,camille,leslie,children]=await Promise.all([2,3,1,4].map(login));
+  const birthdaySpace=await (await call("/api/vdc/espace",undefined,ruth)).json();
+  assert.deepEqual(birthdaySpace.team.birthdays,[{name:"Leslie",date:dayIn(1)},{name:"Ruth",date:dayIn(15)}]);
   const createAccount="/api/vdc/equipe/compte";
   const changePassword="/api/auth/change-password";
   const initialPassword="Vdc-initial-"+randomUUID(),newPassword="Vdc-nouveau-"+randomUUID();
@@ -187,7 +195,7 @@ try{
   assert.equal((await call(couplePath+"/notes",{body:"Interdit",revision:0},camille)).status,403);
   assert.equal((await call(couplePath+"/notes",{body:"   ",revision:0},ruth)).status,400);
   assert.equal((await call("/api/vdc/dossiers/couple/date",{day:future,time:"14:00",place:"Lyon",revision:0},ruth)).status,409);
-  const today=new Intl.DateTimeFormat("fr-CA",{timeZone:"Europe/Paris",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+  const today=parisToday();
   assert.equal((await call(couplePath+"/decider",{day:today,decision:"approved",note:"Suivi pastoral privé",revision:0},ruth)).status,200);
   assert.equal((await call(couplePath+"/date",{day:future,time:"14:00",place:"Lyon",revision:1},leslie)).status,403);
   assert.equal((await call("/api/vdc/dossiers/couple/date",{day:future,time:"14:00",place:"Lyon",revision:1},ruth)).status,200);

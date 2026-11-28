@@ -5,6 +5,7 @@ import {readFileSync} from "node:fs";
 import {DatabaseSync} from "node:sqlite";
 import {fileURLToPath} from "node:url";
 import {ageAt,readAnswers} from "../lib/domain.ts";
+import {dateFr,dateTimeFr,parseTimestamp,timeFr,today,upcomingBirthdays} from "../lib/dates.ts";
 import {permitted} from "../server/routes.ts";
 import {RestD1} from "../server/d1.ts";
 import {marriageYears,maxImportRows} from "../lib/couple-directory.ts";
@@ -16,6 +17,31 @@ test("l’âge est vérifié dès le deuxième anniversaire",()=>{
   assert.equal(ageAt("2024-11-28","2026-11-27").check,false);
   assert.equal(ageAt("2024-11-28","2026-11-28").check,true);
   assert.equal(ageAt("2024-02-29","2026-02-28").months,24);
+});
+test("les dates civiles et les horodatages sont affichés en français",()=>{
+  assert.equal(dateFr("2026-12-01"),"1 décembre 2026");
+  assert.equal(dateFr("2026-12-01","d MMMM"),"1 décembre");
+  assert.equal(dateFr(null),"À confirmer");
+  assert.equal(today(Date.parse("2026-11-28T23:30:00Z")),"2026-11-29");
+  assert.equal(dateTimeFr(parseTimestamp("2026-11-28 23:30:00"),"d MMMM yyyy"),"29 novembre 2026");
+  assert.equal(dateTimeFr(parseTimestamp("2026-07-08T23:15:00Z"),"d MMMM yyyy HH:mm"),"9 juillet 2026 01:15");
+  assert.equal(timeFr("14:00"),"14 h");
+  assert.equal(timeFr("01:25",2),"23 h 25");
+});
+test("les anniversaires sont inclus du jour même à 29 jours, même en janvier",()=>{
+  const people=[
+    {name:"Trop tard",birth_day:14,birth_month:1},
+    {name:"À 29 jours",birth_day:13,birth_month:1},
+    {name:"Hier",birth_day:14,birth_month:12},
+    {name:"Aujourd’hui",birth_day:15,birth_month:12},
+  ];
+  assert.deepEqual(upcomingBirthdays(people,"2026-12-15"),[
+    {name:"Aujourd’hui",date:"2026-12-15"},
+    {name:"À 29 jours",date:"2027-01-13"},
+  ]);
+  const leapBirthday=[{name:"Lucie",birth_day:29,birth_month:2}];
+  assert.deepEqual(upcomingBirthdays(leapBirthday,"2027-02-01"),[{name:"Lucie",date:"2027-02-28"}]);
+  assert.deepEqual(upcomingBirthdays(leapBirthday,"2028-02-01"),[{name:"Lucie",date:"2028-02-29"}]);
 });
 test("les schémas des inscriptions séparent les parcours",()=>{
   assert.throws(()=>readAnswers("fiances",{first:"Inès",last:"Martin"}));

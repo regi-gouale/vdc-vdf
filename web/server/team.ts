@@ -3,25 +3,21 @@ import {hashPassword} from "better-auth/crypto";
 import {z} from "zod";
 import {passwordMaxLength,passwordMinLength} from "../lib/account-password.ts";
 import {id,isoDay,poles,required,roles,today} from "../lib/domain.ts";
-import type {Birthday,Ceremony,Member,TeamPerson} from "../lib/types.ts";
+import {upcomingBirthdays,type SharedBirthday} from "../lib/dates.ts";
+import type {Ceremony,Member,TeamPerson} from "../lib/types.ts";
 import {all,conflict,execute,forbidden,invalid,select,settings} from "./lib.ts";
 
-export async function birthdayList(db:Database):Promise<Birthday[]> {
-  const now=today();
-  const year=Number(now.slice(0,4));
-  const rows=await all<Member>(db,"SELECT name,birth_day,birth_month FROM member WHERE show_birthday=1 AND birth_day IS NOT NULL AND birth_month IS NOT NULL");
-  const asDay=(year:number,m:number,d:number)=>[year,String(m).padStart(2,"0"),String(Math.min(d,new Date(Date.UTC(year,m,0)).getUTCDate())).padStart(2,"0")].join("-");
-  return rows.map(({name,birth_day,birth_month})=>{
-    const current=asDay(year,birth_month!,birth_day!);
-    return {name,date:current>=now?current:asDay(year+1,birth_month!,birth_day!)};
-  }).sort((a,b)=>a.date.localeCompare(b.date)||a.name.localeCompare(b.name,"fr")).slice(0,8);
+async function birthdayList(db:Database,day:string) {
+  const rows=await all<SharedBirthday>(db,"SELECT name,birth_day,birth_month FROM member WHERE show_birthday=1 AND birth_day IS NOT NULL AND birth_month IS NOT NULL");
+  return upcomingBirthdays(rows,day);
 }
 export async function team(db:Database,m:Member) {
+  const currentDay=today();
   const [config,people,assignments,birthdays,ceremonies]=await Promise.all([
     settings(db),all<TeamPerson>(db,`SELECT m.id,m.name,m.director,m.deputy,m.pastoral,p.version AS photo_version${m.director?",m.email":""}
       FROM member m LEFT JOIN member_photo p ON p.member_id=m.id ORDER BY m.name`),
     all<{member_id:number;name:string;pole:string;role:string}>(db,"SELECT a.*,m.name FROM assignment a JOIN member m ON m.id=a.member_id ORDER BY m.name"),
-    birthdayList(db),all<Ceremony>(db,"SELECT id,day,place,open FROM ceremony ORDER BY (day<?),day",today()),
+    birthdayList(db,currentDay),all<Ceremony>(db,"SELECT id,day,place,open FROM ceremony ORDER BY (day<?),day",currentDay),
   ]);
   return {people,assignments,birthdays,ceremonies,manage:!!(m.director||m.deputy&&config?.delegate),config:m.director?config:null};
 }

@@ -121,6 +121,7 @@ export async function verifyBrowser(base,password) {
   try {
     await signIn(desktop,2);
     await audit(desktop,"01-accueil");
+    assert.deepEqual(await desktop.locator(".birthday-list li span").allTextContents(),["Leslie","Ruth"]);
     const mainNavigation=desktop.getByRole("navigation",{name:"Navigation principale"});
     const footerNavigation=desktop.locator('[data-slot="sidebar-footer"]').getByRole("navigation",{name:"Navigation secondaire"});
     assert.deepEqual(await mainNavigation.getByRole("link").allTextContents(),["Accueil","Formations","Présentation","Familles"]);
@@ -174,7 +175,7 @@ export async function verifyBrowser(base,password) {
     await publicBirth.fill("05042020");
     await publicPage.getByRole("button",{name:"Ouvrir le calendrier · Date de naissance"}).click();
     const birthCalendar=publicPage.getByRole("dialog",{name:"Calendrier · Date de naissance"});
-    await birthCalendar.locator('button[data-day="06/04/2020"]').click();
+    await birthCalendar.locator('button[data-day="2020-04-06"]').click();
     await birthCalendar.waitFor({state:"hidden"});
     assert.equal(await publicBirth.inputValue(),"06/04/2020");
     assert.equal(await publicPage.locator('input[type="hidden"][name="birth-0"]').inputValue(),"2020-04-06");
@@ -388,6 +389,7 @@ export async function verifyBrowser(base,password) {
     assert.equal(await baptismDuration.getByRole("spinbutton",{name:"Nombre"}).inputValue(),"2");
     await mobile.goto(base+"/equipe/");
     await mobile.getByRole("button",{name:"Ma photo",exact:true}).waitFor();
+    assert.deepEqual(await mobile.locator(".birthday-list li span").allTextContents(),["Leslie","Ruth"]);
     await checkActionRows(mobile,1);
     await mobile.getByRole("button",{name:"Ma photo",exact:true}).tap();
     const photoDialog=mobile.getByRole("dialog",{name:"Ma photo"});
@@ -652,7 +654,7 @@ export async function verifyBrowser(base,password) {
     await newCeremony.getByLabel("Date",{exact:true}).fill(`${upcomingMonth}-01`);
     await newCeremony.getByRole("button",{name:"Ouvrir le calendrier · Date"}).click();
     const schedulePicker=admin.getByRole("dialog",{name:"Calendrier · Date",exact:true});
-    const calendarDay=schedulePicker.locator(`button[data-day="${frenchDay}"]`);
+    const calendarDay=schedulePicker.locator(`button[data-day="${newDay}"]`);
     await calendarDay.waitFor();
     assert.equal(await schedulePicker.getByRole("combobox").count(),2);
     const pickerBounds=await schedulePicker.boundingBox();

@@ -3,6 +3,8 @@ import {useState} from "react";
 import Link from "next/link";
 import {parseAsStringEnum,useQueryState} from "nuqs";
 import {IconArrowLeft,IconCamera} from "@tabler/icons-react";
+import {addMonths,format,isValid,parse} from "date-fns";
+import {fr} from "date-fns/locale/fr";
 import {api} from "@/lib/api";
 import {poles,roles} from "@/lib/domain";
 import {profilePhotoPath} from "@/lib/profile-photo";
@@ -22,10 +24,12 @@ const administrationPanels=["delegation","reception"] as const;
 type AdministrationPanel=(typeof administrationPanels)[number];
 type SettingsPanel=AdministrationPanel|"nom"|"mot-de-passe"|"compte"|"habilitation";
 type Panel="anniversaire"|"organigramme"|"photo"|AdministrationPanel;
-const monthNames=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
+const birthdayReference=new Date(2000,0,1);
 const emptyDateOption={value:"",label:"Choisir…"};
 const dayOptions=[emptyDateOption,...Array.from({length:31},(_,i)=>({value:String(i+1),label:String(i+1)}))];
-const monthOptions=[emptyDateOption,...monthNames.map((label,i)=>({value:String(i+1),label}))];
+const monthOptions=[emptyDateOption,...Array.from({length:12},(_,i)=>({
+  value:String(i+1),label:format(addMonths(birthdayReference,i),"LLLL",{locale:fr}),
+}))];
 const roleOptions=[{value:"",label:"Aucune affectation"},...roles.map(role=>({value:role,label:role}))];
 const closedIntake={value:"",label:"Inscriptions fermées"};
 export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:()=>Promise<void>}){
@@ -33,6 +37,7 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
   const [target,setTarget]=useState<number>();
   const [photoMessage,setPhotoMessage]=useState("");
   const [day,setDay]=useState(member.birth_day),[month,setMonth]=useState(member.birth_month),[share,setShare]=useState(!!member.show_birthday);
+  const birthday=day&&month?parse(`${day}/${month}`,"d/M",birthdayReference):null;
   const set=(value:Panel)=>{setTarget(undefined);setPhotoMessage("");if(value==="anniversaire"){setDay(member.birth_day);setMonth(member.birth_month);setShare(!!member.show_birthday);}void setPanel(value);};
   const current=data.people.find(p=>p.id===target);
   const profile=data.people.find(p=>p.id===member.id);
@@ -73,7 +78,7 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
         <div className="form-grid"><Field label="Jour"><FormSelect value={String(day??"")} onValueChange={value=>setDay(Number(value)||null)} options={dayOptions}/></Field>
         <Field label="Mois"><FormSelect value={String(month??"")} onValueChange={value=>setMonth(Number(value)||null)} options={monthOptions}/></Field></div>
         <label className="radio-line"><Checkbox checked={share} onCheckedChange={setShare}/>Partager le jour et le mois avec l’équipe</label>
-        {share&&day&&month&&<p className="notice"><strong>Aperçu pour l’équipe</strong><br/>{member.name} · {day} {monthNames[month-1].toLowerCase()}</p>}</DataForm>}
+        {share&&birthday&&isValid(birthday)&&<p className="notice"><strong>Aperçu pour l’équipe</strong><br/>{member.name} · {format(birthday,"d MMMM",{locale:fr})}</p>}</DataForm>}
       {panel==="organigramme"&&(current?<DataForm key={current.id} label="Enregistrer les affectations" onSubmit={form=>change(panel,{
         target:current.id,assignments:poles.flatMap((pole,i)=>text(form,"pole"+i)?[{pole,role:text(form,"pole"+i)}]:[]),
       })}>

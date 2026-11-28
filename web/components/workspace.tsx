@@ -218,13 +218,13 @@ function Home({cases,team,allCases,register}:{cases:DossierRow[];team:TeamData;a
           <p><strong>{dateFr(next.blessing_day)}</strong> <span className="footnote">· {next.title}</span></p>
           <Link className="back" href={fieldPath(next.id)}>Liste du jour J <IconArrowRight className="size-4" aria-hidden/></Link>
         </div>:<p className="footnote">{allCases?"Aucune date confirmée.":"Aucune date confirmée dans vos dossiers."}</p>}</Card>
-      <Card className="panel"><h2 className="flex items-center gap-2"><IconCake size={18} aria-hidden/> Anniversaires de l’équipe</h2><BirthdayList birthdays={team.birthdays.slice(0,3)}/></Card>
+      <Card className="panel"><h2 className="flex items-center gap-2"><IconCake size={18} aria-hidden/> Anniversaires de l’équipe</h2><BirthdayList birthdays={team.birthdays}/></Card>
     </div></>;
 }
 export function BirthdayList({birthdays}:{birthdays:Birthday[]}){
   return birthdays.length?<ul className="birthday-list">{birthdays.map(birthday=>
-    <li className="birthday" key={birthday.name+birthday.date}><span className="font-medium">{birthday.name}</span><time className="footnote" dateTime={birthday.date}>{dateFr(birthday.date).replace(/ \d{4}$/,"")}</time></li>)}</ul>:
-    <p className="footnote">Aucun anniversaire partagé.</p>;
+    <li className="birthday" key={birthday.name+birthday.date}><span className="font-medium">{birthday.name}</span><time className="footnote" dateTime={birthday.date}>{dateFr(birthday.date,"d MMMM")}</time></li>)}</ul>:
+    <p className="footnote">Aucun anniversaire dans les 30 prochains jours.</p>;
 }
 function Formations({cases,allCases,register}:{cases:DossierRow[];allCases:boolean;register:(kind:Kind)=>void}){
   const [filter,setFilter]=useQueryState("parcours",parseAsStringEnum(["fiances","regularisation"]));

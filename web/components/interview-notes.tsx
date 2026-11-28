@@ -2,6 +2,8 @@
 
 import {useEffect,useId,useRef,useState} from "react";
 import {IconArrowUp,IconPencil} from "@tabler/icons-react";
+import {formatISO} from "date-fns";
+import {dateTimeFr,parseTimestamp} from "@/lib/dates";
 import type {InterviewNote} from "@/lib/types";
 import {cn} from "@/lib/utils";
 import {ErrorNotice,submitData} from "./forms";
@@ -9,8 +11,6 @@ import {Button} from "./ui/button";
 import {FieldLabel} from "./ui/field";
 import {InputGroup,InputGroupAddon,InputGroupButton,InputGroupTextarea} from "./ui/input-group";
 import {ScrollArea} from "./ui/scroll-area";
-
-const timestamp=new Intl.DateTimeFormat("fr-FR",{dateStyle:"medium",timeStyle:"short",timeZone:"Europe/Paris"});
 
 export function InterviewNotes({notes,save}:{
   notes:InterviewNote[];save?:(body:string,id?:string)=>Promise<void>;
@@ -53,11 +53,11 @@ export function InterviewNotes({notes,save}:{
     <ScrollArea ref={thread} className="min-h-0 flex-1 rounded-2xl bg-muted/45 [&_[data-slot=scroll-area-thumb]]:bg-muted-foreground/45">
       {notes.length?<ol aria-label="Notes enregistrées" className="grid gap-3 p-3 pr-5">
         {notes.map((note,index)=>{
-          const date=note.created_at?new Date(note.created_at.replace(" ","T")+"Z"):null;
+          const date=note.created_at?parseTimestamp(note.created_at):null;
           return <li key={note.id} className={cn("grid min-w-0 gap-1 rounded-2xl border bg-card px-3 pt-3 pb-2",editingId===note.id&&"border-primary")}>
             <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap">{note.body}</p>
             <div className="flex items-center justify-between gap-2">
-              <p className="footnote">{date?<time dateTime={date.toISOString()}>{timestamp.format(date)}</time>:"Note existante"}
+              <p className="footnote">{date?<time dateTime={formatISO(date)}>{dateTimeFr(date)}</time>:"Note existante"}
                 {note.updated_at&&<span> · Modifiée</span>}
               </p>
               {save&&<Button variant="ghost" size="sm" disabled={pending||!!editing}

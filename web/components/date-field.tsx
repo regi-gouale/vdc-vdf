@@ -2,7 +2,7 @@
 
 import {useEffect,useId,useRef,useState} from "react";
 import {IconCalendar} from "@tabler/icons-react";
-import {format} from "date-fns";
+import {format,parseISO} from "date-fns";
 import {fr} from "react-day-picker/locale";
 import {isoDay,today} from "@/lib/domain";
 import {Button} from "./ui/button";
@@ -18,7 +18,7 @@ function readDate(text:string){
   return iso>="0001-01-01"&&isoDay.safeParse(iso).success?iso:"";
 }
 
-const localDate=(iso:string)=>new Date(iso+"T12:00:00");
+const localDate=(iso:string)=>parseISO(iso+"T12:00:00");
 const displayDate=(iso:string)=>format(localDate(iso),"dd/MM/yyyy");
 
 export function DateField({label,name,defaultValue="",min,max,required,onValueChange}:{

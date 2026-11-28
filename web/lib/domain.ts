@@ -1,5 +1,6 @@
 import {z} from "zod";
 import data from "./workflows.json" with {type: "json"};
+export {dateFr,timeFr,today} from "./dates.ts";
 
 export const kinds = ["fiances", "regularisation", "enfants"] as const;
 export const kindSchema = z.enum(kinds);
@@ -55,20 +56,8 @@ export function readAnswers(kind:Kind, input:unknown) {
   }));
   return z.object(shape).parse(input);
 }
-export function today() {
-  const values = new Intl.DateTimeFormat("fr-FR",{timeZone:"Europe/Paris",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
-  const value = (part:string)=>values.find(item=>item.type===part)?.value;
-  return `${value("year")}-${value("month")}-${value("day")}`;
-}
-export function dateFr(value:string|null|undefined) {
-  if (!value) return "À confirmer";
-  return new Intl.DateTimeFormat("fr-FR",{timeZone:"UTC",day:"numeric",month:"long",year:"numeric"}).format(new Date(value+"T12:00:00Z"));
-}
 export function ageAt(birth:string, event:string) {
   const [bY,bM,bD] = birth.split("-").map(Number), [eY,eM,eD] = event.split("-").map(Number);
   const months = (eY-bY)*12+(eM-bM)-Number(eD<Math.min(bD,new Date(Date.UTC(eY,eM,0)).getUTCDate()));
   return {months, check:months>=24,label:months>=24?`${Math.floor(months/12)} ans`:`${months} mois`};
-}
-export function timeFr(clock:string|null) {
-  return clock?.replace(":"," h ").replace(/ 00$/,"") ?? "";
 }

@@ -8,6 +8,7 @@ import {IconArrowLeft,IconCheck} from "@tabler/icons-react";
 import {api,ApiError} from "@/lib/api";
 import {cn} from "@/lib/utils";
 import {ageAt,childOptions,childProgress,dateFr,decisions,fieldsFor,stages,tasks,timeFr,today} from "@/lib/domain";
+import {dateTimeFr,parseTimestamp} from "@/lib/dates";
 import type {CaseDetail,Person} from "@/lib/types";
 import {AnswerFields,answersFrom,casePath,DataForm,ErrorNotice,Field,fieldPath,FormSelect,knownFamilyOptions,text} from "./forms";
 import {RadioGroup, RadioGroupItem} from "./ui/radio-group";
@@ -135,7 +136,7 @@ export function CaseScreen({people,field}:{people:Person[];field:boolean}){
         {item.editable&&<Button variant="outline" aria-label="Gérer les accès" onClick={()=>open("equipe")}>Accès</Button>}
       </div>
     </Card>
-    <details className="details-panel"><summary>Historique du dossier</summary><ul className="history">{item.history.map((h,i)=><li key={i}><strong>{h.label}</strong><small>{h.name||"Formulaire public"} · {dateFr(h.created_at.slice(0,10))}</small></li>)}</ul></details>
+    <details className="details-panel"><summary>Historique du dossier</summary><ul className="history">{item.history.map((h,i)=><li key={i}><strong>{h.label}</strong><small>{h.name||"Formulaire public"} · {dateTimeFr(parseTimestamp(h.created_at),"d MMMM yyyy")}</small></li>)}</ul></details>
     {panel==="note"&&allow&&<EditorDialog title="Notes d’entretien" description={item.title} close={()=>void setPanel(null)} scrollContent={false}>
       <InterviewNotes notes={item.notes??[]} save={item.editable?(body,id)=>mutate("notes",{body,id}):undefined}/>
     </EditorDialog>}
@@ -177,7 +178,6 @@ function FieldDay({item,run}:{item:CaseDetail;run:Mutation}){
   if(!item.blessing_day||!item.blessing_time)return <ErrorNotice error="La date de bénédiction doit être confirmée." />;
   const labels={avant:"Avant",pendant:"Pendant",apres:"Après"};
   const completed=tasks[period].filter(([id])=>item.checked[id]).length;
-  const arrival=new Date(new Date(item.blessing_day+"T"+item.blessing_time+":00Z").getTime()-7200000).toISOString().slice(11,16);
   return <div className="day-page">
     <header className="grid gap-2">
       <Link className="back" href={casePath(item.id)}><IconArrowLeft className="size-4" aria-hidden/> Retour au dossier</Link>
@@ -190,7 +190,7 @@ function FieldDay({item,run}:{item:CaseDetail;run:Mutation}){
       <TabsContent value={period}>
     <Card className="panel"><div className="heading items-center"><h2>{labels[period]} la bénédiction</h2>
       <p className="footnote tabular-nums" role="status">{completed}/{tasks[period].length} tâches cochées</p></div>
-    {period==="avant"&&<p><strong>{timeFr(arrival)}</strong> · Arrivée de l’équipe</p>}
+    {period==="avant"&&<p><strong>{timeFr(item.blessing_time,2)}</strong> · Arrivée de l’équipe</p>}
     {period==="pendant"&&<p><strong>{timeFr(item.blessing_time)}</strong> · Début de la cérémonie</p>}
     <Checklist item={item} section={period} run={run}/></Card></TabsContent></Tabs></div>;
 }
