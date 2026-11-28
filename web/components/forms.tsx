@@ -41,7 +41,7 @@ export function DataForm({children,onSubmit,label="Enregistrer",submitName,pendi
 }
 export function Field({label,children}:{label:string;children:ReactElement<{id?:string}>}){
   const id=useId();
-  return <UiField className="gap-2"><FieldLabel htmlFor={id}>{label.replace(/ \*$/,"\u00a0*")}</FieldLabel>{cloneElement(children,{id})}</UiField>;
+  return <UiField className="gap-2"><FieldLabel htmlFor={id} id={`${id}-label`}>{label.replace(/ \*$/,"\u00a0*")}</FieldLabel>{cloneElement(children,{id})}</UiField>;
 }
 type FormSelectProps={
   id?:string;
@@ -59,7 +59,7 @@ export function FormSelect({id,options,placeholder="Choisir…",...props}:FormSe
     <SelectTrigger id={id} className="w-full min-w-0">
       <SelectValue className="block! min-w-0 truncate" placeholder={emptyLabel??placeholder}/>
     </SelectTrigger>
-    <SelectContent align="start" alignItemWithTrigger={false}>
+    <SelectContent align="start" alignItemWithTrigger={false} listLabelledBy={id ? `${id}-label` : undefined}>
       {options.map(({value,label})=><SelectItem key={value} value={value}
         className="[&>span:first-child]:min-w-0 [&>span:first-child]:whitespace-normal [&>span:first-child]:break-words">
         {label}

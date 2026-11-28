@@ -700,6 +700,7 @@ export async function verifyBrowser(base,password) {
     await admin.getByRole("button",{name:"Habilitations",exact:true}).click();
     const permissions=admin.getByRole("dialog",{name:"Habilitations de l’équipe"});
     await permissions.getByRole("combobox",{name:"Collaborateur"}).click();
+    await admin.getByRole("listbox",{name:"Collaborateur"}).waitFor();
     await admin.getByRole("option",{name:`Collaboration interface · ${email}`,exact:true}).click();
     const pastoral=permissions.getByRole("switch",{name:"Consigner les décisions pastorales",exact:true});
     await pastoral.waitFor();

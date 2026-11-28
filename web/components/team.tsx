@@ -128,7 +128,7 @@ export function TeamSettings({data,member,refresh}:{data:TeamData;member:Member;
       {!!member.director&&<Card className="panel">
         <h2>Comptes de l’équipe</h2>
         <div className="actions">
-          <Button onClick={()=>open("compte")}>Créer un compte</Button>
+          <Button aria-label="Créer un compte" onClick={()=>open("compte")}>Créer</Button>
           <Button variant="outline" onClick={()=>open("habilitation")}>Habilitations</Button>
         </div>
       </Card>}
