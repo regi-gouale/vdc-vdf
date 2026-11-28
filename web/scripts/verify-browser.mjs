@@ -764,7 +764,7 @@ export async function verifyBrowser(base,password) {
     assert.equal(await collaborator.getByRole("button",{name:"Créer un compte",exact:true}).count(),0);
     assert.equal(await collaborator.getByRole("button",{name:"Habilitations",exact:true}).count(),0);
     await checkActionRows(collaborator,2);
-    await collaborator.getByRole("button",{name:"Modifier le nom",exact:true}).click();
+    await collaborator.getByRole("button",{name:"Modifier mon nom",exact:true}).click();
     const nameSheet=collaborator.getByRole("dialog",{name:"Modifier mon nom"});
     const nameField=nameSheet.getByRole("textbox",{name:"Nom d’affichage"});
     assert.equal(await nameField.inputValue(),"Collaboration interface");

@@ -118,7 +118,7 @@ export function TeamSettings({data,member,refresh}:{data:TeamData;member:Member;
         <h2>Mon compte</h2>
         <p className="min-w-0 wrap-anywhere text-sm">{member.name}</p>
         <div className="actions">
-          <Button variant="outline" onClick={()=>open("nom")}>Modifier le nom</Button>
+          <Button variant="outline" aria-label="Modifier mon nom" onClick={()=>open("nom")}>Mon nom</Button>
           <Button variant="outline" aria-label="Changer le mot de passe" onClick={()=>open("mot-de-passe")}>Mot de passe</Button>
         </div>
       </Card>
