@@ -38,13 +38,16 @@ function Brand(){
     <span><strong>VDC / VDF</strong><small className="block">ICC Lyon</small></span>
   </Link>;
 }
-function PublicShell({children}:{children:React.ReactNode}){
-  return <div className="public"><header className="public-top"><Brand/><Link href="/">Espace équipe</Link></header><main>{children}</main></div>;
+function PublicShell({children,showHeader=true}:{children:React.ReactNode;showHeader?:boolean}){
+  return <div className="public">
+    {showHeader&&<header className="public-top"><Brand/><Link href="/">Espace équipe</Link></header>}
+    <main>{children}</main>
+  </div>;
 }
 function Login(){
   const router=useRouter();
   const [destination]=useQueryState("retour");
-  return <PublicShell><Card className="public-card narrow panel"><h1>Espace équipe</h1>
+  return <PublicShell showHeader={false}><Card className="public-card narrow panel"><h1>Espace équipe</h1>
     <DataForm label="Se connecter" pendingLabel="Connexion…"
       secondaryAction={<Link className="back" href="/inscriptions/" aria-label="Formulaires d’inscription">Formulaires</Link>}
       onSubmit={async data=>{

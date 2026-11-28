@@ -55,6 +55,7 @@ export async function verifyBrowser(base,password) {
   const signIn=async(page,member,destination="/connexion/")=>{
     await page.goto(base+destination);
     await page.getByLabel("Adresse e-mail").fill(`member${member}@example.test`);
+    assert.equal(await page.getByRole("banner").count(),0,"La page de connexion est sans en-tête.");
     await page.getByLabel("Mot de passe").fill(password);
     if(page.viewportSize().width===320)await checkActionRows(page,1);
     await page.getByRole("button",{name:"Se connecter"}).click();
@@ -135,6 +136,7 @@ export async function verifyBrowser(base,password) {
       assert.equal(link,`${base}/inscriptions/${kind}/`);
       await publicPage.goto(link);
       await publicPage.getByRole("heading",{name:title,exact:true}).waitFor();
+      assert.equal(await publicPage.getByRole("banner").count(),1,"Les formulaires publics gardent leur navigation.");
       await publicPage.getByRole("button",{name:"Envoyer la demande",exact:true}).waitFor();
       assert.equal(await publicPage.getByRole("button",{name:/Copier le lien public/}).count(),0);
     }
