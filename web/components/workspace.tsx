@@ -227,7 +227,7 @@ function Formations({cases,allCases,register}:{cases:DossierRow[];allCases:boole
   const [filter,setFilter]=useQueryState("parcours",parseAsStringEnum(["fiances","regularisation"]));
   const rows=cases.filter(row=>row.kind!=="enfants"&&(!filter||row.kind===filter));
   return <><header className="page-heading"><div><h1>Formations</h1></div>
-    <div className="actions shrink-0 flex-nowrap gap-x-2 sm:gap-x-3"><CoupleIntakeMenu register={register}/><Link href={directoryPath} className={cn(buttonVariants({variant:"outline"}),"min-h-11 md:min-h-8")}>Familles</Link></div></header>
+    <div className="actions shrink-0"><CoupleIntakeMenu register={register}/><Link href={directoryPath} className={cn(buttonVariants({variant:"outline"}),"min-h-11 md:min-h-8")}>Familles</Link></div></header>
     <Card className="panel"><div className="heading items-center"><h2>{allCases?"Tous les dossiers":"Dossiers suivis"}</h2><div className="w-full sm:w-36">
       <Field label="Parcours"><FormSelect value={filter??""}
         onValueChange={value=>void setFilter(value==="fiances"||value==="regularisation"?value:null)}

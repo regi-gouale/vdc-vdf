@@ -76,26 +76,26 @@ export async function verifyBrowser(base,password) {
       }
       await Promise.allSettled(transitions);
       return groups.flatMap(group=>{
-      const actions=Array.from(group.children).filter(action=>action.matches("a,button")&&action.getClientRects().length);
-      if(actions.length<2)return [];
-      const container=group.getBoundingClientRect();
-      const first=actions[0].getBoundingClientRect();
-      const aligned=actions.every((action,index)=>{
-        const bounds=action.getBoundingClientRect();
-        const label=Array.from(action.childNodes).find(node=>node.nodeType===Node.TEXT_NODE&&node.textContent.trim());
-        const range=document.createRange();
-        range.selectNodeContents(label);
-        return range.getClientRects().length===1
-          &&bounds.left>=container.left-1&&bounds.right<=container.right+1&&bounds.right<=innerWidth
-          &&Math.abs(bounds.top+bounds.height/2-first.top-first.height/2)<1
-          &&(index===0||actions[index-1].getBoundingClientRect().right<bounds.left);
-      });
-      return [{aligned,labels:actions.map(action=>action.textContent.trim()),
-        ...(aligned?{}:{viewport:innerWidth,container:[container.left,container.right],
-          positions:actions.map(action=>{
-            const {left,right,top,height}=action.getBoundingClientRect();
-            return {left,right,top,height};
-          })})}];
+        const actions=Array.from(group.children).filter(action=>action.matches("a,button")&&action.getClientRects().length);
+        if(actions.length<2)return [];
+        const container=group.getBoundingClientRect();
+        const first=actions[0].getBoundingClientRect();
+        const aligned=actions.every((action,index)=>{
+          const bounds=action.getBoundingClientRect();
+          const label=Array.from(action.childNodes).find(node=>node.nodeType===Node.TEXT_NODE&&node.textContent.trim());
+          const range=document.createRange();
+          range.selectNodeContents(label);
+          return range.getClientRects().length===1
+            &&bounds.left>=container.left-1&&bounds.right<=container.right+1&&bounds.right<=innerWidth
+            &&Math.abs(bounds.top+bounds.height/2-first.top-first.height/2)<1
+            &&(index===0||actions[index-1].getBoundingClientRect().right<bounds.left);
+        });
+        return [{aligned,labels:actions.map(action=>action.textContent.trim()),
+          ...(aligned?{}:{viewport:innerWidth,container:[container.left,container.right],
+            positions:actions.map(action=>{
+              const {left,right,top,height}=action.getBoundingClientRect();
+              return {left,right,top,height};
+            })})}];
       });
     });
     const context=`${new URL(page.url()).pathname} à ${page.viewportSize().width} px`;

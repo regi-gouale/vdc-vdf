@@ -123,7 +123,7 @@
   .heading { @apply flex flex-wrap items-start justify-between gap-4; }
   .page-heading { @apply flex flex-wrap items-end justify-between gap-x-6 gap-y-4; }
   .page-heading > div { @apply min-w-0; }
-  .actions { @apply flex flex-wrap items-center gap-x-3 gap-y-2; }
+  .actions { @apply flex items-center gap-2 sm:gap-3; }
   .meta { @apply flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground; }
   .meta strong { @apply font-medium text-foreground; }
   .page-description { @apply mt-2 text-sm leading-relaxed text-muted-foreground; }
@@ -193,6 +193,9 @@
   [data-slot=sheet-content][data-mobile=true] { padding-top: var(--safe-top); padding-bottom: var(--safe-bottom); }
   .submit-action { width: 100%; }
   .roll-row .stack { width: 100%; }
+}
+@media (max-width: 359px) {
+  .actions > :is(a, button)[class~="group/button"] { padding-inline: .5rem; }
 }
 @media (max-height: 480px) {
   [data-slot=sidebar][data-mobile=true] { overflow-y: auto; }
