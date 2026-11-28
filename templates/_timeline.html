@@ -1,0 +1,11 @@
+<ol class="timeline">
+{% for stage in stage_names %}
+  {% set index=loop.index0 %}
+  <li class="{{ 'done' if index<item.stage or item.stage==6 else 'current' if index==item.stage else '' }}">
+    <span class="step-dot" aria-hidden="true">{{ '✓' if index<item.stage or item.stage==6 else '' }}</span>
+    <div><strong>{{ stage }}</strong>
+    {% if index==4 and item.decision_date %}<small>{{ decisions[item.decision] }} · {{ date_fr(item.decision_date) }}</small>{% endif %}
+    {% if index==item.stage and item.stage<6 %}<small>{{ 'En attente' if index==4 else 'En cours' }}</small>{% endif %}</div>
+  </li>
+{% endfor %}
+</ol>

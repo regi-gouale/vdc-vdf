@@ -1,0 +1,12 @@
+/node_modules/
+/.next/
+/out/
+/.wrangler/
+/.vercel/
+/components 2.json
+*.tsbuildinfo
+next-env.d.ts
+.dev.vars
+.env*
+wrangler.production.json
+/app/api/

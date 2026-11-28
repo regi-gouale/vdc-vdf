@@ -1,0 +1,5 @@
+CREATE TABLE member_photo (
+  member_id INTEGER PRIMARY KEY REFERENCES member(id) ON DELETE CASCADE,
+  version TEXT NOT NULL,
+  jpeg TEXT NOT NULL CHECK (length(jpeg) BETWEEN 1 AND 48000)
+);

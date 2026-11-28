@@ -1,0 +1,670 @@
+import assert from "node:assert/strict";
+import {mkdirSync} from "node:fs";
+import {join} from "node:path";
+import {createRequire} from "node:module";
+import {chromium} from "playwright-core";
+import {utils,write} from "xlsx";
+import {marriageYears} from "../lib/couple-directory.ts";
+
+const axe = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
+const screenshotDir = process.env.VDC_SCREENSHOTS;
+
+export async function verifyBrowser(base,password) {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, headless:true });
+  const errors = [];
+  const desktop = await browser.newPage({viewport:{width:1440,height:980}});
+  desktop.setDefaultTimeout(7000);
+  desktop.on("pageerror",error=>errors.push(error.message));
+  await desktop.addInitScript(()=>{
+    Object.defineProperty(navigator,"clipboard",{configurable:true,value:{
+      writeText:async value=>{window.copiedFormUrl=value;},
+    }});
+  });
+  const audit = async (page, name) => {
+    if (screenshotDir) {
+      mkdirSync(screenshotDir,{recursive:true});
+      await page.screenshot({path:join(screenshotDir,name+".png"),fullPage:true});
+    }
+    await page.addScriptTag({path:axe});
+    const violations = await page.evaluate(async ()=>(await window.axe.run({
+      runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21a","wcag21aa"]},
+    })).violations.map(({id,nodes})=>({id,nodes:nodes.map(node=>({target:node.target,html:node.html,summary:node.failureSummary}))})));
+    assert.deepEqual(violations,[],name);
+    const overflows=await page.evaluate(()=>document.documentElement.scrollWidth > innerWidth);
+    assert.equal(overflows,false,name+" déborde horizontalement");
+    const wrappedActions=await page.evaluate(()=>{
+      const broken=[];
+      for(const control of document.querySelectorAll('[data-slot="button"],[class~="group/button"],[data-slot="tabs-trigger"],a.back')){
+        if(!control.getClientRects().length)continue;
+        const bounds=control.getBoundingClientRect();
+        const walker=document.createTreeWalker(control,NodeFilter.SHOW_TEXT);
+        for(let node=walker.nextNode();node;node=walker.nextNode()){
+          if(!node.textContent.trim()||node.parentElement.closest('svg,.sr-only,[aria-hidden="true"]'))continue;
+          const range=document.createRange();
+          range.selectNodeContents(node);
+          const rects=range.getClientRects();
+          if(rects.length>1||Array.from(rects).some(rect=>rect.left<bounds.left-1||rect.right>bounds.right+1)){
+            broken.push(node.textContent.trim());
+          }
+        }
+      }
+      return broken;
+    });
+    assert.deepEqual(wrappedActions,[],name+" contient des libellés coupés");
+  };
+  const signIn=async(page,member,destination="/connexion/")=>{
+    await page.goto(base+destination);
+    await page.getByLabel("Adresse e-mail").fill(`member${member}@example.test`);
+    await page.getByLabel("Mot de passe").fill(password);
+    if(page.viewportSize().width===320)await checkActionRows(page,1);
+    await page.getByRole("button",{name:"Se connecter"}).click();
+    if(destination==="/connexion/")await page.getByRole("heading",{name:"Accueil",exact:true}).waitFor();
+  };
+  const checkActionRows=async(page,expected,scope=page)=>{
+    await page.evaluate(async()=>{await document.fonts.ready;});
+    const rows=await scope.locator(".actions").evaluateAll(groups=>groups.flatMap(group=>{
+      const actions=Array.from(group.children).filter(action=>action.matches("a,button")&&action.getClientRects().length);
+      if(actions.length<2)return [];
+      const container=group.getBoundingClientRect();
+      const first=actions[0].getBoundingClientRect();
+      const aligned=actions.every((action,index)=>{
+        const bounds=action.getBoundingClientRect();
+        const label=Array.from(action.childNodes).find(node=>node.nodeType===Node.TEXT_NODE&&node.textContent.trim());
+        const range=document.createRange();
+        range.selectNodeContents(label);
+        return range.getClientRects().length===1
+          &&bounds.left>=container.left-1&&bounds.right<=container.right+1&&bounds.right<=innerWidth
+          &&Math.abs(bounds.top+bounds.height/2-first.top-first.height/2)<1
+          &&(index===0||actions[index-1].getBoundingClientRect().right<bounds.left);
+      });
+      return [{aligned,labels:actions.map(action=>action.textContent.trim())}];
+    }));
+    const context=`${new URL(page.url()).pathname} à ${page.viewportSize().width} px`;
+    assert.equal(rows.length,expected,context);
+    assert.deepEqual(rows.filter(row=>!row.aligned),[],context);
+  };
+  const checkNames=async(page,aligned)=>{
+    const last=page.locator('input[name="last"]'),first=page.locator('input[name="first"]');
+    await last.waitFor();
+    const [name,given]=await Promise.all([last.boundingBox(),first.boundingBox()]);
+    assert.ok(aligned?Math.abs(name.y-given.y)<1&&name.x+name.width<given.x:name.y+name.height<=given.y);
+  };
+  try {
+    await signIn(desktop,2);
+    await audit(desktop,"01-accueil");
+    const mainNavigation=desktop.getByRole("navigation",{name:"Navigation principale"});
+    const footerNavigation=desktop.locator('[data-slot="sidebar-footer"]').getByRole("navigation",{name:"Navigation secondaire"});
+    assert.deepEqual(await mainNavigation.getByRole("link").allTextContents(),["Accueil","Formations","Présentation","Familles"]);
+    assert.deepEqual(await footerNavigation.getByRole("link").allTextContents(),["Formulaires","Équipe","Paramètres"]);
+    await footerNavigation.getByRole("link",{name:"Formulaires"}).click();
+    await desktop.getByRole("heading",{name:"Formulaires",exact:true}).waitFor();
+    assert.equal(await footerNavigation.getByRole("link",{name:"Formulaires"}).getAttribute("aria-current"),"page");
+    assert.equal(await desktop.getByRole("link",{name:/Ouvrir le formulaire · Formation des fiancés/}).getAttribute("href"),"/inscriptions/fiances/");
+    for(const width of [640,768,900,1070,1440]){
+      await desktop.setViewportSize({width,height:820});
+      await checkActionRows(desktop,3);
+    }
+    await desktop.setViewportSize({width:1440,height:980});
+    const publicPage=await browser.newPage();
+    for(const [kind,title] of [
+      ["fiances","Formation des fiancés · EP1MR"],
+      ["regularisation","Régularisation · EP1MT"],
+      ["enfants","Présentation des enfants"],
+    ]){
+      await desktop.getByRole("button",{name:`Copier le lien public · ${title}`,exact:true}).click();
+      const link=await desktop.evaluate(()=>window.copiedFormUrl);
+      assert.equal(link,`${base}/inscriptions/${kind}/`);
+      await publicPage.goto(link);
+      await publicPage.getByRole("heading",{name:title,exact:true}).waitFor();
+      await publicPage.getByRole("button",{name:"Envoyer la demande",exact:true}).waitFor();
+      assert.equal(await publicPage.getByRole("button",{name:/Copier le lien public/}).count(),0);
+    }
+    for(const kind of ["fiances","regularisation"]){
+      await publicPage.goto(base+`/inscriptions/${kind}/`);
+      await checkNames(publicPage,true);
+    }
+    const membership=publicPage.getByRole("switch",{name:"Êtes-vous membres d’ICC ?"});
+    await membership.click();
+    await publicPage.getByLabel("Dans quelle ville ?").fill("Lyon");
+    await membership.click();
+    await publicPage.getByLabel("Dans quelle ville ?").waitFor({state:"hidden"});
+    await publicPage.goto(base+"/inscriptions/enfants/");
+    const publicCeremony=publicPage.getByRole("combobox",{name:"Cérémonie *"});
+    await publicCeremony.click();
+    assert.equal(await publicPage.getByRole("option",{name:/Ville historique/}).count(),0);
+    await publicPage.getByRole("option",{name:/Lyon/}).click();
+    await publicPage.getByLabel("Parent ou contact principal").fill("Famille publique de recette");
+    await publicPage.getByLabel(/mail/i).fill("famille-publique@example.test");
+    await publicPage.getByLabel("Prénom et nom").fill("Enfant du formulaire public");
+    const publicBirth=publicPage.getByRole("textbox",{name:"Date de naissance"});
+    await publicBirth.fill("2099-01-01");
+    assert.match(await publicBirth.evaluate(input=>input.validationMessage),/jusqu’au/);
+    await publicBirth.fill("31/02/2020");
+    assert.match(await publicBirth.evaluate(input=>input.validationMessage),/JJ\/MM\/AAAA/);
+    await publicBirth.fill("05042020");
+    await publicPage.getByRole("button",{name:"Ouvrir le calendrier · Date de naissance"}).click();
+    const birthCalendar=publicPage.getByRole("dialog",{name:"Calendrier · Date de naissance"});
+    await birthCalendar.locator('button[data-day="06/04/2020"]').click();
+    await birthCalendar.waitFor({state:"hidden"});
+    assert.equal(await publicBirth.inputValue(),"06/04/2020");
+    assert.equal(await publicPage.locator('input[type="hidden"][name="birth-0"]').inputValue(),"2020-04-06");
+    await publicPage.getByRole("button",{name:"Envoyer la demande"}).click();
+    await publicPage.waitForFunction(()=>document.activeElement?.textContent==="Inscription reçue"&&document.activeElement?.tagName==="H1");
+    await publicPage.close();
+    assert.equal(await desktop.getByText("Lien local copié. Il fonctionne sur cet ordinateur.",{exact:true}).count(),3);
+    await checkActionRows(desktop,3);
+    await footerNavigation.getByRole("link",{name:"Paramètres"}).click();
+    await desktop.getByRole("heading",{name:"Paramètres",exact:true}).waitFor();
+    await desktop.getByRole("link",{name:"Mon anniversaire",exact:true}).waitFor();
+    assert.equal(await desktop.getByRole("heading",{name:"Administration"}).count(),0);
+    await mainNavigation.getByRole("link",{name:"Accueil"}).click();
+    await desktop.getByRole("button",{name:"Inscrire un couple"}).click();
+    await desktop.getByRole("menuitem",{name:/Formation des fiancés/}).click();
+    await desktop.getByRole("heading",{name:"Formation des fiancés · EP1MR",exact:true}).waitFor();
+    await desktop.getByRole("button",{name:"Retour à la liste"}).click();
+    await desktop.getByRole("heading",{name:"Accueil",exact:true}).waitFor();
+    const sidebar = desktop.locator('[data-variant="inset"]');
+    await sidebar.waitFor();
+    await desktop.getByRole("button",{name:"Basculer la navigation"}).click();
+    await desktop.locator('[data-variant="inset"][data-state="collapsed"]').waitFor();
+    await desktop.getByRole("button",{name:"Basculer la navigation"}).click();
+    await desktop.getByRole("link",{name:"Couple de recette"}).click();
+    await desktop.getByRole("heading",{name:/Couple de recette/}).waitFor();
+    await audit(desktop,"02-dossier");
+    await desktop.getByRole("button",{name:"Modifier la fiche"}).click();
+    await desktop.getByRole("dialog",{name:"Suivi du couple"}).waitFor();
+    await audit(desktop,"03-edition");
+    await desktop.keyboard.press("Escape");
+    await desktop.getByRole("dialog").waitFor({state:"hidden"});
+    assert.equal(await desktop.getByRole("button",{name:"Modifier la fiche"}).evaluate(el=>el===document.activeElement),true);
+    await mainNavigation.getByRole("link",{name:"Formations",exact:true}).click();
+    const parcours=desktop.getByRole("combobox",{name:"Parcours"});
+    const parcoursValue=parcours.locator('[data-slot="select-value"]');
+    assert.equal(await parcoursValue.textContent(),"Tous");
+    await parcours.press("Enter");
+    await desktop.waitForFunction(()=>document.activeElement?.matches('[role="option"][data-highlighted]'));
+    await desktop.keyboard.press("ArrowDown");
+    await desktop.locator('[role="option"][data-highlighted]').getByText("EP1MR",{exact:true}).waitFor();
+    await desktop.keyboard.press("Enter");
+    await desktop.waitForURL(/parcours=fiances/);
+    await desktop.reload();
+    await desktop.getByRole("link",{name:"Couple de recette"}).waitFor();
+    assert.equal(await parcoursValue.textContent(),"EP1MR");
+    await parcours.click();
+    await desktop.getByRole("option",{name:"Tous",exact:true}).click();
+    await desktop.waitForURL(url=>!url.searchParams.has("parcours"));
+    assert.equal(await parcoursValue.textContent(),"Tous");
+    await desktop.locator('[role="listbox"]').waitFor({state:"hidden"});
+    for(const state of ["expanded","collapsed"]){
+      await desktop.locator(`[data-variant="inset"][data-state="${state}"]`).waitFor();
+      for(const width of [768,820,900,980,1100]){
+        await desktop.setViewportSize({width,height:820});
+        await desktop.waitForFunction(()=>{
+          const inset=document.querySelector('[data-slot="sidebar-inset"]');
+          const header=document.querySelector(".workspace-bar").getBoundingClientRect();
+          const divider=document.querySelector('.workspace-bar [data-slot="separator"]').getBoundingClientRect();
+          const table=document.querySelector('[data-slot="table-container"]');
+          return document.documentElement.scrollWidth===innerWidth
+            && inset.getBoundingClientRect().right<=innerWidth
+            && table.scrollWidth<=table.clientWidth
+            && Math.abs((divider.top+divider.bottom-header.top-header.bottom)/2)<1;
+        },{},{timeout:1500}).catch(error=>{throw Error(`Mise en page à ${width} px, sidebar ${state}`,{cause:error});});
+        if(width===900&&state==="expanded")await audit(desktop,"07-couples-intermediaire");
+      }
+      await desktop.getByRole("button",{name:"Basculer la navigation"}).click();
+    }
+    await desktop.setViewportSize({width:1440,height:980});
+    await footerNavigation.getByRole("link",{name:"Équipe",exact:true}).click();
+    await desktop.getByRole("heading",{name:"Équipe",exact:true}).waitFor();
+    await audit(desktop,"04-equipe");
+    const mobile=await browser.newPage({viewport:{width:320,height:740},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+    mobile.setDefaultTimeout(7000);
+    mobile.on("pageerror",error=>errors.push(error.message));
+    await signIn(mobile,3);
+    await mobile.getByRole("button",{name:"Basculer la navigation"}).click();
+    const mobileSidebar=mobile.getByRole("dialog");
+    await mobileSidebar.waitFor();
+    assert.deepEqual(await mobileSidebar.locator('[data-slot="sidebar-footer"]').getByRole("link").allTextContents(),["Formulaires","Équipe","Paramètres"]);
+    await mobileSidebar.getByRole("link",{name:"Formations",exact:true}).click();
+    await mobile.getByRole("heading",{name:"Formations",exact:true}).waitFor();
+    await mobile.getByRole("dialog").waitFor({state:"hidden"});
+    await checkActionRows(mobile,1);
+    await mobile.setViewportSize({width:568,height:320});
+    await mobile.getByRole("button",{name:"Basculer la navigation"}).tap();
+    await mobileSidebar.getByRole("link",{name:"Paramètres"}).scrollIntoViewIfNeeded();
+    const menuHeight=await mobileSidebar.evaluate(el=>({visible:el.clientHeight,total:el.scrollHeight}));
+    assert.ok(menuHeight.total>menuHeight.visible);
+    await mobileSidebar.getByRole("button",{name:"Fermer la navigation"}).tap();
+    await mobileSidebar.waitFor({state:"hidden"});
+    await mobile.setViewportSize({width:320,height:740});
+    await mobile.getByRole("link",{name:"Couple de recette"}).click();
+    await mobile.getByRole("link",{name:"Liste du jour J",exact:true}).tap();
+    const task=mobile.getByRole("checkbox",{name:"Prier et faire le tour du lieu",exact:true});
+    const taskResponse=mobile.waitForResponse(response=>response.request().method()==="POST"&&response.url().endsWith("/check"));
+    await mobile.getByText("Prier et faire le tour du lieu",{exact:true}).tap();
+    assert.equal((await taskResponse).status(),200);
+    await task.and(mobile.locator('[aria-checked="true"]')).waitFor();
+    await mobile.getByRole("tab",{name:"Pendant",exact:true}).tap();
+    await mobile.getByRole("heading",{name:"Pendant la bénédiction"}).waitFor();
+    await mobile.getByRole("tab",{name:"Pendant",selected:true}).waitFor();
+    await audit(mobile,"05-jour-j");
+    await mobile.goto(base+"/enfants/?vue=jour-j");
+    await mobile.getByRole("heading",{name:"Pointage des enfants"}).waitFor();
+    const tabList=mobile.getByRole("tablist",{name:"Vue de la cérémonie"});
+    const activeTab=tabList.getByRole("tab",{selected:true});
+    const pointage=mobile.getByRole("heading",{name:"Pointage des enfants"}).locator("xpath=..");
+    const appel=mobile.getByRole("heading",{name:"Liste d’appel",exact:true}).locator("xpath=ancestor::*[@data-slot='card']");
+    const [listBox,tabBox,firstCard,secondCard]=await Promise.all([tabList,activeTab,pointage,appel].map(locator=>locator.boundingBox()));
+    assert.ok(tabBox.height>=44&&tabBox.y>=listBox.y&&tabBox.y+tabBox.height<=listBox.y+listBox.height);
+    assert.ok(firstCard.y-(listBox.y+listBox.height)>=14);
+    assert.ok(secondCard.y-(firstCard.y+firstCard.height)>=14);
+    await audit(mobile,"11-journal-enfants-mobile");
+    await mobile.emulateMedia({media:"print"});
+    assert.equal(await pointage.isVisible(),false);
+    assert.equal(await appel.isVisible(),true);
+    await mobile.emulateMedia({media:"screen"});
+    await mobile.goto(base+"/enfants/?ceremonie=presentation-b");
+    await mobile.getByRole("button",{name:"Gérer les cérémonies"}).waitFor();
+    assert.equal(await mobile.getByRole("button",{name:"Nouvelle cérémonie",exact:true}).isEnabled(),true);
+    await checkActionRows(mobile,1);
+    await mobile.getByRole("button",{name:"Inscrire une famille"}).tap();
+    await mobile.getByRole("combobox",{name:"Cérémonie *"}).getByText(/Vaulx/).waitFor();
+    await checkActionRows(mobile,1);
+    await mobile.getByLabel("Parent ou contact principal").fill("Famille interne de recette");
+    await mobile.getByLabel(/mail/i).fill("famille-interne@example.test");
+    await mobile.getByLabel("Prénom et nom").fill("Enfant inscrit pour Vaulx");
+    await mobile.getByRole("textbox",{name:"Date de naissance"}).fill("2020-04-05");
+    await mobile.getByText(/le jour de la cérémonie · À vérifier/).waitFor();
+    await mobile.getByRole("button",{name:"Enregistrer l’inscription"}).tap();
+    await mobile.getByRole("status").getByText(/Inscription enregistrée/).waitFor();
+    assert.equal(new URL(mobile.url()).searchParams.get("ceremonie"),"presentation-b");
+
+    const childLead=await browser.newPage({viewport:{width:390,height:844}});
+    await signIn(childLead,4);
+    await childLead.goto(base+"/enfants/?ceremonie=presentation-b");
+    await childLead.getByRole("link",{name:"Enfant inscrit pour Vaulx"}).waitFor();
+    await childLead.goto(base+"/enfants/?ceremonie=presentation&vue=jour-j");
+    const roster=childLead.locator(".print-list");
+    await roster.getByText("Enfant confirmé de recette").waitFor();
+    await childLead.emulateMedia({media:"print"});
+    assert.equal(await roster.getByText("Enfant confirmé de recette").isVisible(),true);
+    await childLead.emulateMedia({media:"screen"});
+    const certificate=childLead.getByRole("checkbox",{name:"Certificat remis"});
+    assert.equal(await certificate.isDisabled(),true);
+    await childLead.getByRole("combobox",{name:"Présence"}).click();
+    await childLead.getByRole("option",{name:"Présent",exact:true}).click();
+    await certificate.click();
+    const marked=childLead.waitForResponse(response=>response.request().method()==="POST"&&response.url().endsWith("/presence"));
+    await childLead.getByRole("button",{name:"Enregistrer le pointage"}).click();
+    assert.equal((await marked).status(),200);
+    await roster.getByText("Présent",{exact:true}).waitFor();
+    await childLead.goto(base+"/");
+    await childLead.getByRole("link",{name:"Enfant inscrit pour Vaulx"}).waitFor();
+    assert.equal(await childLead.getByRole("link",{name:"Enfant confirmé de recette"}).count(),0);
+    await childLead.close();
+    await mobile.goto(base+"/inscriptions/");
+    await mobile.getByRole("link",{name:"Inscrire un enfant"}).waitFor();
+    await audit(mobile,"12-inscriptions-publiques");
+    await mobile.goto(base+"/inscriptions/enfants/");
+    await mobile.getByLabel("Parent ou contact principal").waitFor();
+    await audit(mobile,"06-inscription");
+    await checkActionRows(mobile,1);
+    await mobile.getByRole("button",{name:"Ajouter un enfant"}).tap();
+    assert.equal(await mobile.getByRole("textbox",{name:"Date de naissance"}).count(),2);
+    await mobile.getByRole("button",{name:"Retirer cet enfant"}).tap();
+    assert.equal(await mobile.getByRole("textbox",{name:"Date de naissance"}).count(),1);
+    await mobile.goto(base+"/inscriptions/fiances/");
+    const agreement=mobile.getByRole("switch",{name:/Vos parents sont-ils d’accord/});
+    const agreementInput=mobile.locator('input[name="family_agreement"]');
+    await agreement.waitFor();
+    await checkNames(mobile,false);
+    await audit(mobile,"13-formulaire-fiances");
+    assert.equal(await agreementInput.inputValue(),"Non");
+    assert.equal(await agreement.getAttribute("aria-checked"),"false");
+    assert.equal(await mobile.getByText("Sans réponse",{exact:true}).count(),0);
+    assert.equal(await mobile.getByRole("button",{name:"Non",exact:true}).count(),0);
+    const switchAlignment=await mobile.getByRole("switch").evaluateAll(switches=>switches.map(toggle=>{
+      const question=toggle.parentElement.querySelector("label").getBoundingClientRect();
+      const bounds=toggle.getBoundingClientRect();
+      return Math.abs(question.top+question.height/2-bounds.top-bounds.height/2)<1&&question.right<=bounds.left;
+    }));
+    assert.deepEqual(switchAlignment,Array(5).fill(true));
+    await agreement.press("Space");
+    assert.equal(await agreementInput.inputValue(),"Oui");
+    await agreement.press("Space");
+    assert.equal(await agreementInput.inputValue(),"Non");
+    const duration=mobile.getByRole("group",{name:"Depuis combien de temps êtes-vous à ICC ?"});
+    const amount=duration.getByRole("spinbutton",{name:"Nombre"});
+    const unit=mobile.locator('input[name="since-unit"]');
+    assert.equal(await amount.evaluate(input=>input.validity.valid),true);
+    assert.equal(await unit.inputValue(),"années");
+    await amount.fill("6");
+    const durationGroup=duration.locator('[data-slot="input-group"]');
+    await durationGroup.getByRole("button",{name:"Unité · Années"}).tap();
+    await mobile.getByRole("menuitemradio",{name:"Années",checked:true}).waitFor();
+    assert.deepEqual(await mobile.getByRole("menuitemradio").allTextContents(),["Jours","Mois","Années"]);
+    await mobile.getByRole("menuitemradio",{name:"Mois",exact:true}).tap();
+    await mobile.getByRole("menu").waitFor({state:"hidden"});
+    assert.equal(await unit.evaluate(input=>new FormData(input.form).get(input.name)),"mois");
+    const baptism=mobile.getByRole("switch",{name:"Êtes-vous baptisé par immersion ?",exact:true});
+    const baptismDuration=mobile.getByRole("group",{name:"Depuis combien de temps êtes-vous baptisé ?"});
+    assert.equal(await baptismDuration.isVisible(),false);
+    await baptism.tap();
+    await baptismDuration.getByRole("spinbutton",{name:"Nombre"}).fill("2");
+    await baptism.tap();
+    assert.equal(await baptismDuration.isVisible(),false);
+    assert.equal(await mobile.locator('input[name="baptism-detail-amount"]').evaluate(input=>new FormData(input.form).has(input.name)),false);
+    await baptism.tap();
+    assert.equal(await baptismDuration.getByRole("spinbutton",{name:"Nombre"}).inputValue(),"2");
+    await mobile.goto(base+"/equipe/");
+    await mobile.getByRole("button",{name:"Ma photo",exact:true}).waitFor();
+    await checkActionRows(mobile,1);
+    await mobile.getByRole("button",{name:"Ma photo",exact:true}).tap();
+    const photoSheet=mobile.getByRole("dialog",{name:"Ma photo"});
+    await photoSheet.waitFor();
+    assert.equal(await photoSheet.evaluate(sheet=>sheet.getBoundingClientRect().width),320);
+    await audit(mobile,"08-photo-mobile");
+    const png=await mobile.evaluate(()=>{
+      const canvas=document.createElement("canvas");
+      canvas.width=320;
+      canvas.height=240;
+      const ctx=canvas.getContext("2d");
+      ctx.fillStyle="#244e40";
+      ctx.fillRect(0,0,320,240);
+      return canvas.toDataURL().split(",")[1];
+    });
+    const file={name:"portrait-test.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")};
+    await photoSheet.getByLabel("Choisir une photo").setInputFiles(file);
+    await photoSheet.getByRole("button",{name:"Enregistrer la photo"}).tap();
+    await photoSheet.waitFor({state:"hidden"});
+    await mobile.getByText("Photo de profil enregistrée.",{exact:true}).waitFor();
+    const savedPhoto=mobile.locator('li img[src^="/api/vdc/equipe/photo/3?"]');
+    await savedPhoto.waitFor();
+    const photoUrl=await savedPhoto.getAttribute("src");
+    assert.equal((await fetch(base+photoUrl)).status,401);
+    await desktop.reload();
+    await desktop.locator('li img[src^="/api/vdc/equipe/photo/3?"]').waitFor();
+    const response=await desktop.request.get(base+photoUrl);
+    assert.equal(response.headers()["content-type"],"image/jpeg");
+    assert.match(response.headers()["cache-control"],/no-store/);
+    await mobile.reload();
+    await savedPhoto.waitFor();
+    await mobile.getByRole("button",{name:"Ma photo",exact:true}).tap();
+    await checkActionRows(mobile,1,photoSheet);
+    await photoSheet.getByRole("button",{name:"Retirer la photo"}).tap();
+    await mobile.getByText("Photo de profil retirée.",{exact:true}).waitFor();
+    await savedPhoto.waitFor({state:"detached"});
+    assert.equal((await desktop.request.get(base+photoUrl)).status(),404);
+    await mobile.getByRole("button",{name:"Ma photo",exact:true}).tap();
+    await photoSheet.getByLabel("Choisir une photo").setInputFiles(file);
+    await photoSheet.getByRole("button",{name:"Enregistrer la photo"}).tap();
+    await savedPhoto.waitFor();
+    assert.notEqual(await savedPhoto.getAttribute("src"),photoUrl);
+
+    await mobile.goto(base+"/couples/");
+    await mobile.getByRole("link",{name:"Familles",exact:true}).click();
+    await mobile.getByRole("heading",{name:"Familles",exact:true}).waitFor();
+    await mobile.getByRole("navigation",{name:"Pagination du répertoire"}).waitFor();
+    await checkActionRows(mobile,2);
+    await mobile.getByRole("button",{name:"Ajouter un couple"}).tap();
+    const coupleForm=mobile.getByRole("dialog",{name:"Ajouter un couple"});
+    await coupleForm.getByLabel("Nom de famille").fill("Gârnier");
+    await coupleForm.getByLabel("Prénom(s) de monsieur").fill("Marc");
+    await coupleForm.getByLabel("Prénom(s) de madame").fill("Léa");
+    await coupleForm.getByLabel("Prénoms des enfants").fill("Noé\nMarie");
+    await coupleForm.getByRole("textbox",{name:"Date de mariage"}).fill("2018-06-12");
+    await coupleForm.getByRole("button",{name:"Ajouter au répertoire"}).tap();
+    const coupleRow=mobile.getByRole("row").filter({hasText:"Gârnier"});
+    await coupleRow.getByText("Noé, Marie",{exact:true}).waitFor();
+    await coupleRow.getByText(`${marriageYears("2018-06-12")} ans`,{exact:true}).waitFor();
+    await audit(mobile,"09-repertoire-mobile");
+    await coupleRow.getByRole("button",{name:/Ouvrir la fiche/}).tap();
+    const edit=mobile.getByRole("dialog",{name:"Famille Gârnier"});
+    await edit.getByLabel("Prénoms des enfants").fill("Noé\nMarie\nInès");
+    await edit.getByRole("button",{name:"Enregistrer",exact:true}).tap();
+    await coupleRow.getByText("Noé, Marie, Inès",{exact:true}).waitFor();
+
+    await mobile.getByRole("button",{name:"Importer Excel"}).tap();
+    const importer=mobile.getByRole("dialog",{name:"Importer des couples"});
+    const download=mobile.waitForEvent("download");
+    await importer.getByRole("button",{name:"Télécharger le modèle Excel"}).tap();
+    assert.equal((await download).suggestedFilename(),"modele-repertoire-couples.xlsx");
+    const book=utils.book_new();
+    utils.book_append_sheet(book,utils.aoa_to_sheet([
+      ["Nom de famille","Prénom(s) de monsieur","Prénom(s) de madame","Enfants","Date de mariage"],
+      ["Moreau","Jean","Solène","Julien;Zoé","14/05/2012"],
+      ["Garnier","Marc","Lea","Famille du fichier","12/06/2018"],
+      ["Incomplet","Marc",null,null,"31/02/2020"],
+    ]),"Couples");
+    const mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    const buffer=write(book,{bookType:"xlsx",type:"buffer"});
+    await importer.getByLabel("Fichier Excel").setInputFiles({name:"familles.xlsx",mimeType,buffer});
+    await importer.getByText(/Ligne 4/).waitFor();
+    await checkActionRows(mobile,1,importer);
+    await audit(mobile,"10-import-mobile");
+    await importer.getByRole("button",{name:"Importer 2 couples"}).tap();
+    await importer.getByText("1 couple ajouté. 1 doublon ignoré.").waitFor();
+    await importer.getByRole("button",{name:"Fermer"}).tap();
+    await mobile.getByRole("searchbox",{name:"Rechercher un couple"}).fill("Solene");
+    const imported=mobile.getByRole("row").filter({hasText:"Moreau"});
+    await imported.getByText("Julien, Zoé",{exact:true}).waitFor();
+    await imported.getByText("14 mai 2012",{exact:true}).waitFor();
+    await mobile.addInitScript(()=>{
+      Object.defineProperty(navigator,"clipboard",{configurable:true,value:{
+        writeText:async()=>{throw new DOMException("Denied","NotAllowedError");},
+      }});
+    });
+    await mobile.goto(base+"/formulaires/");
+    await mobile.getByRole("button",{name:/Copier le lien public · Présentation des enfants/}).tap();
+    const manualLink=mobile.getByRole("textbox",{name:"Lien public",exact:true});
+    await manualLink.waitFor();
+    assert.equal(await manualLink.inputValue(),base+"/inscriptions/enfants/");
+    await mobile.waitForFunction(()=>{
+      const input=document.activeElement;
+      return input instanceof HTMLInputElement&&input.selectionStart===0&&input.selectionEnd===input.value.length;
+    });
+    await checkActionRows(mobile,3);
+    await audit(mobile,"14-formulaires-copie");
+    const deepLink=await browser.newPage({viewport:{width:390,height:500}});
+    await signIn(deepLink,2,"/dossiers/?id=couple&ouvrir=contact");
+    const answers=deepLink.getByRole("dialog",{name:"Réponses à l’inscription"});
+    await answers.waitFor();
+    await answers.getByText(/Réponse précédente « Depuis la rentrée »/).waitFor();
+    assert.equal(await answers.locator('input[name="baptism-detail-amount"]').inputValue(),"2");
+    await answers.getByText(/Réponse précédente « En décembre 2021 »/).waitFor();
+    await answers.locator('input[name="since-amount"]').fill("4");
+    await answers.getByRole("group",{name:"Depuis combien de temps êtes-vous à ICC ?"}).getByRole("button",{name:"Unité · Années"}).click();
+    await deepLink.getByRole("menuitemradio",{name:"Mois",exact:true}).click();
+    await deepLink.getByRole("menu").waitFor({state:"hidden"});
+    const update=deepLink.waitForResponse(response=>response.request().method()==="POST"&&response.url().endsWith("/contact"));
+    await answers.getByRole("button",{name:"Enregistrer",exact:true}).click();
+    assert.equal((await update).status(),200);
+    await answers.waitFor({state:"hidden"});
+    const persisted=await (await deepLink.request.get(base+"/api/vdc/dossiers/couple")).json();
+    assert.equal(persisted.answers.since,"4 mois");
+    assert.equal(persisted.answers.partner_since,"");
+    assert.equal(persisted.answers.partner_baptism,"En décembre 2021");
+    await deepLink.getByRole("button",{name:"Modifier les réponses"}).click();
+    await answers.waitFor();
+    assert.equal(new URL(deepLink.url()).searchParams.get("id"),"couple");
+    const close=answers.getByRole("button",{name:"Fermer"});
+    await answers.evaluate(sheet=>sheet.scrollTop=sheet.scrollHeight);
+    assert.ok(await answers.evaluate(sheet=>sheet.scrollTop>0));
+    const closeBox=await close.boundingBox();
+    assert.ok(closeBox&&closeBox.y>=0&&closeBox.y+closeBox.height<=500);
+    await close.click();
+    await answers.waitFor({state:"hidden"});
+    await deepLink.setViewportSize({width:320,height:740});
+    await checkActionRows(deepLink,2);
+    await deepLink.getByRole("button",{name:"Notes d’entretien"}).click();
+    const notesDialog=deepLink.getByRole("dialog",{name:"Notes d’entretien"});
+    const title="Compte rendu du dernier entretien";
+    const body=[title,...Array.from({length:18},(_,i)=>`Point de suivi ${i+1}`)].join("\n");
+    const composer=notesDialog.getByRole("textbox",{name:"Nouvelle note"});
+    await notesDialog.getByText("Note réservée",{exact:true}).waitFor();
+    await notesDialog.getByText("Suivi pastoral privé",{exact:true}).waitFor();
+    await composer.fill(body);
+    await notesDialog.getByRole("button",{name:"Ajouter la note"}).click();
+    const recorded=notesDialog.getByText(new RegExp(title));
+    await recorded.waitFor();
+    await deepLink.waitForFunction(()=>{
+      const viewport=document.querySelector('[data-slot="scroll-area-viewport"]');
+      return viewport&&viewport.scrollHeight>viewport.clientHeight&&viewport.scrollTop>0;
+    });
+    const composerBounds=await composer.boundingBox();
+    assert.ok(composerBounds&&composerBounds.y+composerBounds.height<740);
+    await audit(deepLink,"16-notes-entretien-mobile");
+    await composer.fill("Brouillon de la prochaine note");
+    await notesDialog.getByRole("button",{name:"Modifier la note 4",exact:true}).click();
+    const editing=notesDialog.getByRole("textbox",{name:"Modifier la note",exact:true});
+    assert.equal(await editing.inputValue(),body);
+    await editing.fill("Compte rendu corrigé");
+    await notesDialog.getByRole("button",{name:"Enregistrer",exact:true}).click();
+    await notesDialog.getByText("Compte rendu corrigé",{exact:true}).waitFor();
+    assert.equal(await composer.inputValue(),"Brouillon de la prochaine note");
+    assert.equal(await notesDialog.getByRole("listitem").count(),4);
+    await notesDialog.getByRole("button",{name:"Modifier la note 1",exact:true}).click();
+    await editing.fill("Première note reprise");
+    await notesDialog.getByRole("button",{name:"Enregistrer",exact:true}).click();
+    await notesDialog.getByText("Première note reprise",{exact:true}).waitFor();
+    await deepLink.waitForURL(url=>url.searchParams.get("ouvrir")==="note");
+    await deepLink.reload();
+    await notesDialog.getByText("Compte rendu corrigé",{exact:true}).waitFor();
+    await notesDialog.getByText("Première note reprise",{exact:true}).waitFor();
+    assert.equal(await notesDialog.getByRole("listitem").count(),4);
+    await mobile.goto(base+"/dossiers/?id=couple&ouvrir=note");
+    await mobile.getByRole("heading",{name:"Couple de recette",exact:true}).waitFor();
+    assert.equal(await mobile.getByRole("dialog",{name:"Notes d’entretien"}).count(),0);
+    assert.equal(await mobile.getByText("Compte rendu corrigé",{exact:true}).count(),0);
+    await deepLink.close();
+    const admin=await browser.newPage({viewport:{width:1024,height:850}});
+    await signIn(admin,1);
+    await admin.getByRole("heading",{name:"Prochaines actions de l’équipe"}).waitFor();
+    await admin.getByRole("navigation",{name:"Navigation principale"}).getByRole("link",{name:"Formations"}).click();
+    await admin.getByRole("heading",{name:"Tous les dossiers"}).waitFor();
+    await admin.getByRole("link",{name:"Couple de recette",exact:true}).click();
+    await admin.getByRole("button",{name:"Modifier la fiche",exact:true}).click();
+    const directorTracking=admin.getByRole("dialog",{name:"Suivi du couple"});
+    await directorTracking.getByLabel("Couple coach").fill("Coach confirmé par la responsable");
+    await directorTracking.getByRole("button",{name:"Enregistrer le suivi"}).click();
+    await directorTracking.waitFor({state:"hidden"});
+    await admin.getByText("Coach confirmé par la responsable",{exact:true}).waitFor();
+    await admin.getByRole("button",{name:"Gérer les accès"}).click();
+    const directorAccess=admin.getByRole("dialog",{name:"Équipe de suivi"});
+    await directorAccess.getByRole("checkbox",{name:"Camille",exact:true}).waitFor();
+    assert.equal(await directorAccess.getByRole("checkbox",{name:"Ruth",exact:true}).count(),0);
+    await directorAccess.getByRole("button",{name:"Fermer"}).click();
+    await directorAccess.waitFor({state:"hidden"});
+    await admin.getByRole("button",{name:"Notes d’entretien"}).click();
+    const oversightNotes=admin.getByRole("dialog",{name:"Notes d’entretien"});
+    await oversightNotes.getByText("Compte rendu corrigé",{exact:true}).waitFor();
+    await oversightNotes.getByRole("button",{name:"Modifier la note 4",exact:true}).click();
+    await oversightNotes.getByRole("textbox",{name:"Modifier la note",exact:true}).fill("Compte rendu complété par la responsable");
+    await oversightNotes.getByRole("button",{name:"Enregistrer",exact:true}).click();
+    await oversightNotes.getByText("Compte rendu complété par la responsable",{exact:true}).waitFor();
+    await oversightNotes.getByRole("textbox",{name:"Nouvelle note",exact:true}).fill("Note ajoutée par la responsable");
+    await oversightNotes.getByRole("button",{name:"Ajouter la note",exact:true}).click();
+    await oversightNotes.getByText("Note ajoutée par la responsable",{exact:true}).waitFor();
+    await admin.waitForURL(url=>url.searchParams.get("ouvrir")==="note");
+    await admin.reload();
+    await oversightNotes.getByText("Compte rendu complété par la responsable",{exact:true}).waitFor();
+    await oversightNotes.getByText("Note ajoutée par la responsable",{exact:true}).waitFor();
+    await oversightNotes.getByRole("button",{name:"Fermer"}).click();
+    await oversightNotes.waitFor({state:"hidden"});
+    await admin.getByRole("link",{name:"Liste du jour J",exact:true}).click();
+    const teamTask=admin.getByRole("checkbox",{name:"Préparer le panier et les deux déroulés A5",exact:true});
+    await teamTask.waitFor();
+    await teamTask.click();
+    await teamTask.and(admin.locator('[aria-checked="true"]')).waitFor();
+    await admin.getByRole("navigation",{name:"Navigation principale"}).getByRole("link",{name:"Présentation"}).click();
+    await admin.getByRole("link",{name:"Enfant confirmé de recette",exact:true}).waitFor();
+    await admin.getByRole("tab",{name:"Liste du jour J"}).click();
+    await admin.getByRole("button",{name:"Enregistrer le pointage",exact:true}).waitFor();
+    await admin.getByRole("navigation",{name:"Navigation secondaire"}).getByRole("link",{name:"Paramètres"}).click();
+    await admin.getByRole("button",{name:"Gérer la délégation"}).waitFor();
+    await checkActionRows(admin,2);
+    await admin.setViewportSize({width:320,height:740});
+    await checkActionRows(admin,2);
+    await admin.getByRole("button",{name:"Gérer la délégation"}).click();
+    const delegation=admin.getByRole("dialog",{name:"Délégation de l’organigramme"});
+    await delegation.getByRole("combobox",{name:"Adjoint"}).waitFor();
+    await delegation.getByRole("button",{name:"Fermer"}).click();
+    await admin.getByRole("button",{name:"Réception des inscriptions"}).click();
+    const reception=admin.getByRole("dialog",{name:"Réception des inscriptions"});
+    await reception.getByRole("combobox",{name:"EP1MR et EP1MT"}).waitFor();
+    await reception.getByRole("button",{name:"Enregistrer",exact:true}).click();
+    await admin.getByText("Paramètres enregistrés.",{exact:true}).waitFor();
+    await admin.goto(base+"/enfants/");
+    const createCeremony=admin.getByRole("button",{name:"Nouvelle cérémonie",exact:true});
+    await createCeremony.waitFor();
+    assert.equal(await createCeremony.isEnabled(),true);
+    await admin.getByRole("button",{name:"Gérer les cérémonies"}).click();
+    await admin.getByRole("heading",{name:"Cérémonies passées",exact:true}).waitFor();
+    await checkActionRows(admin,3);
+    await admin.getByRole("button",{name:/Modifier la cérémonie/}).first().click();
+    const editCeremony=admin.getByRole("dialog",{name:"Modifier la cérémonie"});
+    await editCeremony.waitFor();
+    await checkActionRows(admin,1,editCeremony);
+    await editCeremony.getByRole("button",{name:"Annuler"}).click();
+    await editCeremony.waitFor({state:"hidden"});
+    await admin.getByRole("button",{name:"Présentation des enfants",exact:true}).click();
+    await admin.getByRole("heading",{name:"Présentation des enfants",exact:true}).waitFor();
+    await createCeremony.click();
+    const newCeremony=admin.getByRole("dialog",{name:"Nouvelle cérémonie"});
+    const upcomingMonth=new Date(Date.now()+42*86400000).toISOString().slice(0,7);
+    const newDay=`${upcomingMonth}-12`;
+    const frenchDay=`12/${upcomingMonth.slice(5)}/${upcomingMonth.slice(0,4)}`;
+    await newCeremony.getByLabel("Date",{exact:true}).fill(`${upcomingMonth}-01`);
+    await newCeremony.getByRole("button",{name:"Ouvrir le calendrier · Date"}).click();
+    const schedulePicker=admin.getByRole("dialog",{name:"Calendrier · Date",exact:true});
+    const calendarDay=schedulePicker.locator(`button[data-day="${frenchDay}"]`);
+    await calendarDay.waitFor();
+    assert.equal(await schedulePicker.getByRole("combobox").count(),2);
+    const pickerBounds=await schedulePicker.boundingBox();
+    assert.ok(pickerBounds.x>=0&&pickerBounds.x+pickerBounds.width<=320);
+    await calendarDay.click();
+    await schedulePicker.waitFor({state:"hidden"});
+    assert.equal(await newCeremony.getByLabel("Date",{exact:true}).inputValue(),frenchDay);
+    assert.equal(await newCeremony.locator('input[type="hidden"][name="day"]').inputValue(),newDay);
+    await newCeremony.getByLabel("Lieu", {exact:true}).fill("Lyon Sud de recette");
+    await newCeremony.getByText("Ouvrir les inscriptions publiques").click();
+    await checkActionRows(admin,1,newCeremony);
+    await newCeremony.getByRole("button",{name:"Créer la cérémonie"}).click();
+    await admin.getByRole("status").getByText("Cérémonie créée.",{exact:true}).waitFor();
+    await admin.getByRole("combobox",{name:"Cérémonie",exact:true}).getByText(/Lyon Sud de recette/).waitFor();
+    await admin.getByRole("button",{name:"Gérer les cérémonies"}).click();
+    await admin.waitForURL(url=>url.searchParams.get("vue")==="ceremonies");
+    await admin.reload();
+    const upcoming=admin.locator('[data-slot="card"]').filter({has:admin.getByRole("heading",{name:"Prochaines cérémonies"})});
+    await upcoming.getByRole("link",{name:/Voir la cérémonie .* Lyon Sud de recette/}).waitFor();
+    await audit(admin,"15-ceremonies-mobile");
+    const publicCalendar=await browser.newPage();
+    await publicCalendar.goto(base+"/inscriptions/enfants/");
+    await publicCalendar.getByRole("combobox",{name:"Cérémonie *"}).click();
+    await publicCalendar.getByRole("option",{name:/Lyon Sud de recette/}).waitFor();
+    await publicCalendar.close();
+
+    await desktop.goto(base+"/enfants/");
+    const restrictedCreate=desktop.getByRole("button",{name:"Nouvelle cérémonie",exact:true});
+    await restrictedCreate.waitFor();
+    assert.equal(await restrictedCreate.isDisabled(),true);
+    await desktop.getByText("Création réservée à la responsable et à l’adjoint délégué.",{exact:true}).waitFor();
+    await desktop.getByRole("button",{name:"Voir les cérémonies"}).click();
+    const past=desktop.locator('[data-slot="card"]').filter({has:desktop.getByRole("heading",{name:"Cérémonies passées"})});
+    await past.getByRole("link",{name:/Voir la cérémonie .* Ville historique/}).click();
+    await desktop.waitForURL(url=>url.searchParams.get("ceremonie")==="presentation-past");
+    await desktop.getByText("Cérémonie passée",{exact:true}).waitFor();
+    assert.equal(await desktop.getByRole("button",{name:"Inscrire une famille"}).count(),0);
+    await desktop.getByRole("button",{name:"Voir les cérémonies"}).click();
+    await past.getByRole("link",{name:/Ville historique/}).waitFor();
+    assert.equal(await restrictedCreate.isDisabled(),true);
+    assert.equal(await desktop.getByRole("button",{name:/Modifier la cérémonie/}).count(),0);
+    assert.deepEqual(errors,[]);
+    console.log("Navigateur : navigation, droits, inscriptions, cérémonies, notes privées, pointage, impression et boutons sur une ligne. Aucun écart axe sur seize vues.");
+  } catch(error) {
+    if(screenshotDir)for(const [i,page] of browser.contexts().flatMap(context=>context.pages()).entries()){
+      await page.screenshot({path:join(screenshotDir,`echec-${i}.png`),fullPage:true}).catch(()=>{});
+    }
+    throw error;
+  } finally { await browser.close(); }
+}

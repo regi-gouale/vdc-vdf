@@ -1,0 +1,337 @@
+{
+  "PROGRAMS": {
+    "fiances": "Formation des fiancés · EP1MR",
+    "regularisation": "Régularisation · EP1MT",
+    "enfants": "Présentation des enfants"
+  },
+  "MARRIAGE_FIELDS": {
+    "fiances": [
+      [
+        "last",
+        "Nom",
+        "text",
+        true,
+        []
+      ],
+      [
+        "first",
+        "Prénom",
+        "text",
+        true,
+        []
+      ],
+      [
+        "campus",
+        "Votre campus et le nom de votre pasteur référent",
+        "textarea",
+        true,
+        []
+      ],
+      [
+        "since",
+        "Depuis combien de temps êtes-vous à ICC ?",
+        "duration",
+        false,
+        []
+      ],
+      [
+        "baptism",
+        "Êtes-vous baptisé par immersion ?",
+        "yes-no-duration",
+        true,
+        [],
+        "Depuis combien de temps êtes-vous baptisé ?"
+      ],
+      [
+        "partner",
+        "Nom et prénoms de votre futur conjoint",
+        "text",
+        true,
+        []
+      ],
+      [
+        "partner_campus",
+        "Campus et pasteur référent de votre conjoint",
+        "textarea",
+        true,
+        []
+      ],
+      [
+        "partner_since",
+        "Depuis combien de temps votre conjoint est-il à ICC ?",
+        "duration",
+        false,
+        []
+      ],
+      [
+        "partner_baptism",
+        "Votre conjoint est-il baptisé par immersion ?",
+        "yes-no-duration",
+        true,
+        [],
+        "Depuis combien de temps votre conjoint est-il baptisé ?"
+      ],
+      [
+        "same_home",
+        "Vivez-vous sous le même toit ?",
+        "yes-no",
+        false,
+        [
+          "Oui",
+          "Non"
+        ]
+      ],
+      [
+        "family_agreement",
+        "Vos parents sont-ils d’accord avec votre future union ?",
+        "yes-no",
+        true,
+        [
+          "Oui",
+          "Non"
+        ]
+      ],
+      [
+        "address",
+        "Adresse",
+        "textarea",
+        true,
+        []
+      ],
+      [
+        "phone",
+        "Numéro de téléphone",
+        "tel",
+        true,
+        []
+      ],
+      [
+        "email",
+        "E-mail de contact",
+        "email",
+        true,
+        []
+      ],
+      [
+        "ministry",
+        "Servez-vous dans un département ?",
+        "yes-no-text",
+        true,
+        [],
+        "Dans quel département chacun de vous sert-il ?"
+      ]
+    ],
+    "regularisation": [
+      [
+        "last",
+        "Nom",
+        "text",
+        true,
+        []
+      ],
+      [
+        "first",
+        "Prénom",
+        "text",
+        true,
+        []
+      ],
+      [
+        "phone",
+        "Numéro de téléphone joignable avec indicatif",
+        "tel",
+        true,
+        []
+      ],
+      [
+        "campus",
+        "Êtes-vous membres d’ICC ?",
+        "yes-no-text",
+        true,
+        [],
+        "Dans quelle ville ?"
+      ],
+      [
+        "partner",
+        "Nom et prénom de votre conjoint",
+        "text",
+        false,
+        []
+      ]
+    ]
+  },
+  "CHILD_FIELDS": [
+    [
+      "parent",
+      "Parent ou contact principal",
+      "text",
+      true,
+      []
+    ],
+    [
+      "email",
+      "Adresse e-mail",
+      "email",
+      true,
+      []
+    ],
+    [
+      "phone",
+      "Numéro de téléphone",
+      "tel",
+      false,
+      []
+    ]
+  ],
+  "POLES": [
+    "Mariage",
+    "Vie de couple",
+    "Admin & communication",
+    "Événements",
+    "Vie du département"
+  ],
+  "ROLES": [
+    "Référent",
+    "Membre",
+    "Coordination"
+  ],
+  "STAGES": {
+    "fiances": [
+      "Inscription & prérequis",
+      "Accord initial & coach",
+      "Présentation & intégration",
+      "Formation",
+      "Validation pastorale",
+      "Préparation & bénédiction",
+      "Dossier clôturé"
+    ],
+    "regularisation": [
+      "Inscription",
+      "Formation",
+      "Entretien avec l’équipe",
+      "Entretien avec les pasteurs",
+      "Validation pastorale",
+      "Préparation & bénédiction",
+      "Dossier clôturé"
+    ]
+  },
+  "CHILD_PROGRESS": {
+    "waiting": "À confirmer",
+    "confirmed": "Confirmée",
+    "none": "À recevoir",
+    "received": "Reçue",
+    "sent": "Transmise au multimédia",
+    "draft": "À préparer",
+    "ready": "Prêt",
+    "given": "Remis",
+    "unmarked": "À pointer",
+    "present": "Présent",
+    "absent": "Absent"
+  },
+  "TASKS": {
+    "prep": [
+      [
+        "runbook",
+        "Faire valider le déroulé",
+        "Ruth"
+      ],
+      [
+        "speakers",
+        "Consigner les noms du modérateur et du prédicateur",
+        "Ruth"
+      ],
+      [
+        "venue",
+        "Confirmer le lieu, l’équipe de service et la technique",
+        "Équipe mariage"
+      ],
+      [
+        "rehearsal",
+        "Organiser la répétition",
+        "Coordination des mariés"
+      ],
+      [
+        "civil",
+        "Vérifier l’attestation de mariage civil",
+        "Équipe mariage"
+      ]
+    ],
+    "avant": [
+      [
+        "arrival",
+        "Prier et faire le tour du lieu",
+        ""
+      ],
+      [
+        "sound",
+        "Tester la sono et vérifier les chants",
+        ""
+      ],
+      [
+        "basket",
+        "Préparer le panier et les deux déroulés A5",
+        ""
+      ],
+      [
+        "civil",
+        "Vérifier l’attestation de mariage civil",
+        "Avant le signal au modérateur"
+      ],
+      [
+        "brief",
+        "Briefer l’accueil, les familles et le cortège",
+        ""
+      ],
+      [
+        "signal",
+        "Donner le signal au modérateur",
+        ""
+      ]
+    ],
+    "pendant": [
+      [
+        "entrances",
+        "Lancer les entrées et les chants",
+        ""
+      ],
+      [
+        "aisles",
+        "Garder les allées libres aux temps forts",
+        ""
+      ],
+      [
+        "sign",
+        "Présenter le livre d’or pour la signature",
+        ""
+      ],
+      [
+        "exit",
+        "Coordonner la sortie et les annonces",
+        ""
+      ]
+    ],
+    "apres": [
+      [
+        "photos",
+        "Confirmer que les photos sont terminées",
+        ""
+      ],
+      [
+        "tidy",
+        "Ranger le matériel et vérifier la salle",
+        ""
+      ],
+      [
+        "photo-room",
+        "Prendre la photo de remise en état",
+        ""
+      ],
+      [
+        "debrief",
+        "Classer l’attestation et faire le débrief",
+        ""
+      ]
+    ]
+  },
+  "NOTICE": "Les informations sont utilisées par le département VDC/VDF pour traiter votre inscription et organiser votre accompagnement. Pour toute question, écrivez à mariage.icclyon@gmail.com."
+}

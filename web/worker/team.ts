@@ -1,0 +1,70 @@
+import type {D1Database} from "@cloudflare/workers-types";
+import {z} from "zod";
+import {id,isoDay,poles,required,roles,today} from "../lib/domain.ts";
+import type {Birthday,Ceremony,Member,TeamPerson} from "../lib/types.ts";
+import {all,conflict,execute,forbidden,invalid,select,settings} from "./lib.ts";
+
+export async function birthdayList(db:D1Database):Promise<Birthday[]> {
+  const now=today();
+  const year=Number(now.slice(0,4));
+  const rows=await all<Member>(db,"SELECT name,birth_day,birth_month FROM member WHERE show_birthday=1 AND birth_day IS NOT NULL AND birth_month IS NOT NULL");
+  const asDay=(year:number,m:number,d:number)=>[year,String(m).padStart(2,"0"),String(Math.min(d,new Date(Date.UTC(year,m,0)).getUTCDate())).padStart(2,"0")].join("-");
+  return rows.map(({name,birth_day,birth_month})=>{
+    const current=asDay(year,birth_month!,birth_day!);
+    return {name,date:current>=now?current:asDay(year+1,birth_month!,birth_day!)};
+  }).sort((a,b)=>a.date.localeCompare(b.date)||a.name.localeCompare(b.name,"fr")).slice(0,8);
+}
+export async function team(db:D1Database,m:Member) {
+  const [config,people,assignments,birthdays,ceremonies]=await Promise.all([
+    settings(db),all<TeamPerson>(db,`SELECT m.id,m.name,m.director,m.deputy,m.pastoral,p.version AS photo_version
+      FROM member m LEFT JOIN member_photo p ON p.member_id=m.id ORDER BY m.name`),
+    all<{member_id:number;name:string;pole:string;role:string}>(db,"SELECT a.*,m.name FROM assignment a JOIN member m ON m.id=a.member_id ORDER BY m.name"),
+    birthdayList(db),all<Ceremony>(db,"SELECT id,day,place,open FROM ceremony ORDER BY (day<?),day",today()),
+  ]);
+  return {people,assignments,birthdays,ceremonies,manage:!!(m.director||m.deputy&&config?.delegate),config:m.director?config:null};
+}
+const personId=z.number().int().positive();
+export async function teamUpdate(db:D1Database,m:Member,op:string,input:Record<string,unknown>){
+  const config=await settings(db);
+  const manage=m.director||(m.deputy&&config?.delegate);
+  if(op==="anniversaire"){
+    const data=z.object({day:z.number().int().min(1).max(31).nullable(),month:z.number().int().min(1).max(12).nullable(),share:z.boolean()}).parse(input);
+    if(data.day!==null||data.month!==null||data.share){
+      if(!data.day||!data.month||data.day>new Date(Date.UTC(2000,data.month,0)).getUTCDate()) throw invalid("Choisissez un jour et un mois valides.");
+    }
+    return execute(db,"UPDATE member SET birth_day=?,birth_month=?,show_birthday=? WHERE id=?",data.day,data.month,+data.share,m.id).run();
+  }
+  if(op==="organigramme"&&manage){
+    const data=z.object({target:personId,assignments:z.array(z.object({pole:z.enum(poles),role:z.enum(roles)})).max(5)}).parse(input);
+    if(!await select(db,"SELECT id FROM member WHERE id=?",data.target)) throw invalid("Sélectionnez un membre de l’équipe.");
+    const assignments=new Map(data.assignments.map(a=>[a.pole,a.role]));
+    return db.batch([
+      execute(db,"DELETE FROM assignment WHERE member_id=?",data.target),
+      ...[...assignments].map(([pole,role])=>execute(db,"INSERT INTO assignment VALUES(?,?,?)",data.target,pole,role)),
+    ]);
+  }
+  if(op==="ceremonie"&&manage){
+    const data=z.object({id:id.optional(),day:isoDay,place:required(160),open:z.boolean()}).parse(input);
+    const target=data.id||crypto.randomUUID();
+    const birth=await select<{birth:string|null}>(db,"SELECT MAX(birth) birth FROM dossier WHERE event_id=?",target);
+    if(birth?.birth&&birth.birth>data.day) throw conflict("Cette date précède la naissance d’un enfant inscrit.");
+    return execute(db,"INSERT INTO ceremony VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET day=excluded.day,place=excluded.place,open=excluded.open",
+      target,data.day,data.place,+data.open,m.id).run();
+  }
+  if(!m.director) throw forbidden();
+  if(op==="delegation"){
+    const {deputy,delegate}=z.object({deputy:personId.nullable(),delegate:z.boolean()}).parse(input);
+    if(deputy&&!await select(db,"SELECT id FROM member WHERE id=? AND director=0",deputy)) throw invalid("Sélectionnez un adjoint.");
+    return db.batch([
+      execute(db,"UPDATE member SET deputy=CASE WHEN id=? THEN 1 ELSE 0 END WHERE deputy=1 OR id=?",deputy,deputy),
+      execute(db,"UPDATE settings SET delegate=? WHERE id=1",+(!!deputy&&delegate)),
+    ]);
+  }
+  if(op==="reception"){
+    const {marriage,children}=z.object({marriage:personId.nullable(),children:personId.nullable()}).parse(input);
+    if(marriage&&!await select(db,"SELECT id FROM member WHERE id=? AND pastoral=1",marriage)) throw invalid("Le référent mariage doit pouvoir consigner les décisions pastorales.");
+    if(children&&!await select(db,"SELECT id FROM member WHERE id=?",children)) throw invalid("Sélectionnez un référent de présentation.");
+    return execute(db,"UPDATE settings SET marriage_intake=?,child_intake=? WHERE id=1",marriage,children).run();
+  }
+  throw forbidden();
+}

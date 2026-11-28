@@ -1,0 +1,8 @@
+{% extends 'base.html' %}
+{% block title %}Action indisponible{% endblock %}
+{% block content %}
+<section class="public-card narrow">
+  <h1>Action indisponible</h1><p>{{ message }}</p>
+  <a class="button secondary" href="{{ url_for('home' if g.member else 'public_forms') }}">Revenir à l’accueil</a>
+</section>
+{% endblock %}

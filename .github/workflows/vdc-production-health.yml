@@ -1,0 +1,29 @@
+name: VDC VDF · Santé de production
+
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  health:
+    if: github.ref == 'refs/heads/main' && vars.VDC_MONITOR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    environment: vdc-production
+    concurrency: vdc-health
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "24"
+      - run: node web/scripts/release.mjs monitor
+        env:
+          VDC_API_ORIGIN: ${{ vars.VDC_API_ORIGIN }}
+          VDC_APP_ORIGIN: ${{ vars.VDC_APP_ORIGIN }}
+          VDC_GATEWAY_SECRET: ${{ secrets.VDC_GATEWAY_SECRET }}

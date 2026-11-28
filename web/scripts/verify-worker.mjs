@@ -1,0 +1,223 @@
+import assert from "node:assert/strict";
+import {spawn,spawnSync} from "node:child_process";
+import {randomUUID} from "node:crypto";
+import {mkdtempSync,rmSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+import {tmpdir} from "node:os";
+import {hashPassword} from "better-auth/crypto";
+import {insert} from "./database.mjs";
+
+const dir=mkdtempSync(join(tmpdir(),"vdc-worker-"));
+const port=4188;
+const base=`http://127.0.0.1:${port}`;
+const password="Vdc-test-worker-"+randomUUID();
+const passHash=await hashPassword(password);
+const env={...process.env,WRANGLER_SEND_METRICS:"false"};
+const cli=["--no-install","wrangler"];
+function run(args){
+  const r=spawnSync("npx",[...cli,...args],{encoding:"utf8",env});
+  if(r.status!==0)throw Error(r.stdout+r.stderr);
+  return r.stdout;
+}
+let worker;
+try{
+  run(["d1","migrations","apply","DB","--local","--persist-to",dir]);
+  const sql=join(dir,"seed.sql");
+  const now=Date.now();
+  const rows=[];
+  for(const [i,name] of ["Leslie","Ruth","Camille","Événements"].entries()){
+    const number=i+1,id="account-"+number,email=`member${number}@example.test`;
+    rows.push(insert("member",{id:number,name,email,director:+(i===0),pastoral:+(i===1)}),
+      insert("user",{id,name,email,emailVerified:0,createdAt:now,updatedAt:now}),
+      insert("account",{id:"credential-"+number,userId:id,accountId:id,providerId:"credential",password:passHash,createdAt:now,updatedAt:now}));
+  }
+  const future=new Date(now+14*86400000).toISOString().slice(0,10);
+  const later=new Date(now+28*86400000).toISOString().slice(0,10);
+  const past=new Date(now-35*86400000).toISOString().slice(0,10);
+  const equalsTwo=String(Number(future.slice(0,4))-2)+future.slice(4);
+  const legacyAnswers={
+    first:"Inès",last:"Martin",campus:"Lyon",since:"Depuis la rentrée",baptism:"Oui, depuis 2 ans",
+    partner:"Noé Bernard",partner_campus:"Lyon",partner_baptism:"En décembre 2021",family_agreement:"Non",
+    ministry:"Non",address:"Lyon",phone:"0600000000",email:"couple@example.test",
+  };
+  rows.push(insert("ceremony",{id:"presentation",day:future,place:"Lyon",open:1,created_by:1}),
+    insert("ceremony",{id:"presentation-b",day:later,place:"Vaulx",open:1,created_by:1}),
+    insert("ceremony",{id:"presentation-past",day:past,place:"Ville historique",open:1,created_by:1}),
+    "UPDATE settings SET marriage_intake=2,child_intake=4 WHERE id=1;",
+    insert("dossier",{id:"couple",kind:"fiances",title:"Couple de recette",stage:4,ref:2,action:"Valider",answers:JSON.stringify(legacyAnswers),note:"Note réservée"}),
+    insert("follower",{dossier_id:"couple",member_id:3}),
+    insert("dossier",{id:"enfant-confirme",kind:"enfants",title:"Enfant confirmé de recette",ref:4,action:"Vérifier la présence",
+      event_id:"presentation",birth:new Date(now-180*86400000).toISOString().slice(0,10),participation:"confirmed",answers:"{}"}));
+  writeFileSync(sql,rows.join("\n"),{mode:0o600});
+  run(["d1","execute","DB","--local","--persist-to",dir,"--file",sql]);
+  worker=spawn("npx",[...cli,"dev","--port",String(port),"--persist-to",dir,
+    "--var",`BETTER_AUTH_URL:${base}`,"--var",`BETTER_AUTH_SECRET:${randomUUID()+randomUUID()}`],{stdio:["ignore","pipe","pipe"],env,detached:true});
+  let logs="";
+  worker.stdout.on("data",chunk=>logs=(logs+chunk).slice(-5000));
+  worker.stderr.on("data",chunk=>logs=(logs+chunk).slice(-5000));
+  let online=false;
+  for(let i=0;i<45;i++){
+    try{const response=await fetch(base+"/api/health");if(response.ok){online=true;break;}}catch{}
+    await new Promise(resolve=>setTimeout(resolve,500));
+  }
+  if(!online)throw Error("Worker indisponible. "+logs);
+  const origin={Origin:base,"Content-Type":"application/json"};
+  const call=(path,data,cookie)=>fetch(base+path,{method:data===undefined?"GET":"POST",headers:{...origin,...(cookie?{Cookie:cookie}:{})},body:data===undefined?undefined:JSON.stringify(data)});
+  const login=async member=>{
+    const response=await call("/api/auth/sign-in/email",{email:`member${member}@example.test`,password});
+    assert.equal(response.status,200,await response.clone().text());
+    return response.headers.getSetCookie().map(value=>value.split(";")[0]).join("; ");
+  };
+  const [ruth,camille,leslie,children]=await Promise.all([2,3,1,4].map(login));
+  assert.equal((await call("/api/vdc/equipe/ceremonie",{day:future,place:"Non autorisé",open:false},ruth)).status,403);
+  assert.equal((await call("/api/vdc/dossiers/couple")).status,401);
+  assert.equal((await call("/api/vdc/dossiers/enfant-confirme",undefined,ruth)).status,404);
+  const oversight=await (await call("/api/vdc/espace",undefined,leslie)).json();
+  assert.deepEqual(oversight.cases.map(row=>row.id).sort(),["couple","enfant-confirme"]);
+  const directorChild=await (await call("/api/vdc/dossiers/enfant-confirme",undefined,leslie)).json();
+  assert.equal(directorChild.id,"enfant-confirme");
+  assert.equal(directorChild.editable,true);
+  const couplePath="/api/vdc/dossiers/couple";
+  const readCouple=async cookie=>(await call(couplePath,undefined,cookie)).json();
+  const original=await readCouple(ruth);
+  assert.equal(original.note,"Note réservée");
+  assert.deepEqual(original.notes,[{id:"legacy",body:"Note réservée",created_at:null,updated_at:null}]);
+  const directorView=await readCouple(leslie);
+  assert.deepEqual(directorView.notes,original.notes);
+  assert.equal(directorView.editable,true);
+  assert.equal(directorView.canCheckDay,true);
+  assert.equal(directorView.pastoral,false);
+  assert.equal((await call(couplePath+"/decider",{decision:"waiting",revision:0},leslie)).status,403);
+  const followerView=await readCouple(camille);
+  assert.equal("note" in followerView,false);
+  assert.equal("notes" in followerView,false);
+  assert.equal((await call("/api/vdc/dossiers/couple/note",{note:"Interdit"},camille)).status,403);
+  assert.equal((await call(couplePath+"/notes",{body:"Interdit",revision:0},camille)).status,403);
+  assert.equal((await call(couplePath+"/notes",{body:"   ",revision:0},ruth)).status,400);
+  assert.equal((await call("/api/vdc/dossiers/couple/date",{day:future,time:"14:00",place:"Lyon",revision:0},ruth)).status,409);
+  const today=new Intl.DateTimeFormat("fr-CA",{timeZone:"Europe/Paris",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+  assert.equal((await call(couplePath+"/decider",{day:today,decision:"approved",note:"Suivi pastoral privé",revision:0},ruth)).status,200);
+  assert.equal((await call(couplePath+"/date",{day:future,time:"14:00",place:"Lyon",revision:1},leslie)).status,403);
+  assert.equal((await call("/api/vdc/dossiers/couple/date",{day:future,time:"14:00",place:"Lyon",revision:1},ruth)).status,200);
+  assert.equal((await call(couplePath+"/check",{section:"prep",item:"rehearsal",checked:true},camille)).status,403);
+  assert.equal((await call(couplePath+"/check",{section:"prep",item:"rehearsal",checked:true},leslie)).status,200);
+  assert.equal((await readCouple(ruth)).checked.rehearsal.name,"Leslie");
+  assert.equal((await call(couplePath+"/check",{section:"avant",item:"sound",checked:true},leslie)).status,200);
+  assert.equal((await call("/api/vdc/dossiers/couple/check",{section:"avant",item:"signal",checked:true},camille)).status,409);
+  assert.equal((await call("/api/vdc/dossiers/couple/check",{section:"avant",item:"civil",checked:true},camille)).status,200);
+  assert.equal((await call("/api/vdc/dossiers/couple/check",{section:"avant",item:"signal",checked:true},camille)).status,200);
+  const writes=await Promise.all([[ruth,"Version A"],[leslie,"Version B"]]
+    .map(([cookie,body])=>call(couplePath+"/notes",{body,revision:2},cookie)));
+  assert.deepEqual(writes.map(result=>result.status).sort(),[200,409]);
+  const thread=await readCouple(ruth);
+  const entry=thread.notes.at(-1);
+  assert.equal(thread.notes.length,3);
+  assert.deepEqual(thread.notes.slice(0,2).map(note=>note.body),["Note réservée","Suivi pastoral privé"]);
+  assert.equal((await call("/api/vdc/dossiers/enfant-confirme/notes",{id:entry.id,body:"Autre dossier",revision:0},children)).status,404);
+  assert.equal((await call(couplePath+"/notes",{id:entry.id,body:"Note de recette modifiée",revision:thread.revision},leslie)).status,200);
+  const edited=await readCouple(ruth);
+  assert.deepEqual(edited.notes.map(note=>note.id),thread.notes.map(note=>note.id));
+  assert.equal(edited.notes.at(-1).body,"Note de recette modifiée");
+  assert.ok(edited.notes.at(-1).updated_at);
+  assert.equal(edited.ref,2);
+  assert.equal(edited.history[0].name,"Leslie");
+  assert.equal(JSON.stringify(await readCouple(camille)).includes("Suivi pastoral privé"),false);
+  assert.deepEqual((await readCouple(leslie)).notes,edited.notes);
+  assert.equal((await call(couplePath+"/suivi",{title:edited.title,coach:"Couple de soutien",action:edited.action,revision:edited.revision},leslie)).status,200);
+  const tracking=await readCouple(ruth);
+  assert.equal(tracking.coach,"Couple de soutien");
+  assert.equal((await call(couplePath+"/equipe",{followers:[2,3],revision:tracking.revision},leslie)).status,400);
+  assert.equal((await call(couplePath+"/equipe",{followers:[3],revision:tracking.revision},leslie)).status,200);
+  assert.equal((await call("/api/vdc/equipe/delegation",{deputy:3,delegate:true},leslie)).status,200);
+  assert.equal((await call("/api/vdc/dossiers/enfant-confirme",undefined,camille)).status,404);
+  assert.equal("notes" in await readCouple(camille),false);
+  assert.equal((await call(couplePath+"/notes",{body:"Interdit",revision:tracking.revision+1},camille)).status,403);
+  assert.equal((await call("/api/vdc/equipe/organigramme",{target:2,assignments:[{pole:"Mariage",role:"Référent"}]},camille)).status,200);
+  assert.equal((await call("/api/vdc/equipe/photo",{jpeg:null})).status,401);
+  assert.equal((await call("/api/vdc/equipe/photo",{jpeg:null,target:3},leslie)).status,400);
+  assert.equal((await call("/api/vdc/equipe/photo/3",{jpeg:null},leslie)).status,404);
+  assert.equal((await call("/api/vdc/equipe/photo",{jpeg:"bm90IGEgcGhvdG8="},camille)).status,400);
+  assert.equal((await call("/api/vdc/inscriptions/enfants",{answers:{parent:"Famille test",email:"parent@example.test"},event:"presentation",children:[{name:"Enfant test",birth:equalsTwo}]})).status,201);
+  const childSpace=await (await call("/api/vdc/espace",undefined,children)).json();
+  assert.equal(childSpace.cases.find(row=>row.title==="Enfant test")?.action,"Vérifier l’âge au jour de la cérémonie");
+  const intakeCreated=await call("/api/vdc/inscription-interne/enfants",{
+    answers:{parent:"Famille de recette",email:"famille@example.test"},event:"presentation-b",
+    children:[{name:"Enfant inscrit par la responsable",birth:equalsTwo}],
+  },leslie);
+  assert.equal(intakeCreated.status,201);
+  const {id:createdId}=await intakeCreated.json();
+  const createdCase=await (await call("/api/vdc/dossiers/"+createdId,undefined,leslie)).json();
+  assert.equal(createdCase.ref,4);
+  assert.equal(createdCase.editable,true);
+  const childPath="/api/vdc/dossiers/"+createdId;
+  assert.equal((await call(childPath+"/enfant",{
+    title:createdCase.title,birth:createdCase.birth,known:"yes",presence:"unmarked",photo:"none",
+    participation:"waiting",certificate:"draft",revision:createdCase.revision,
+  },leslie)).status,200);
+  const adjustedChild=await (await call(childPath,undefined,children)).json();
+  assert.equal(adjustedChild.known,"yes");
+  assert.equal(adjustedChild.ref,4);
+  const inert=await (await call("/api/vdc/espace",undefined,ruth)).json();
+  assert.equal(inert.cases.some(row=>row.title==="Enfant test"),false);
+  const directory="/api/vdc/repertoire-couples";
+  const family={familyName:"Bérard",husband:"Noé",wife:"Emma",children:["Léon"],marriageDay:"2010-05-10"};
+  assert.equal((await call(directory)).status,401);
+  assert.equal((await call(directory,family)).status,401);
+  assert.equal((await call(directory+"/import",{rows:[{line:2,couple:family}]})).status,401);
+  assert.equal((await call(directory,{...family,marriageDay:future},camille)).status,400);
+  assert.equal((await call(directory,family,camille)).status,201);
+  assert.equal((await call(directory,{...family,familyName:"berard",husband:"Noe"},ruth)).status,409);
+  const {couples:[created]}=await (await call(directory+"?q=leon",undefined,leslie)).json();
+  assert.deepEqual(created.children,["Léon"]);
+  const {id,revision}=created;
+  assert.equal((await call(directory+"/"+id,{...family,revision,children:["Léon","Lou"]},camille)).status,200);
+  assert.equal((await call(directory+"/"+id,{...family,revision},ruth)).status,409);
+  const bulk=Array.from({length:1000},(_,i)=>({line:i+2,couple:{
+    ...family,familyName:i%500===0?"Bérard":`Volume ${String(i).padStart(3,"0")}`,
+  }}));
+  const importResponse=await call(directory+"/import",{rows:bulk},ruth);
+  assert.equal(importResponse.status,200,await importResponse.clone().text());
+  assert.deepEqual(await importResponse.json(),{inserted:998,duplicateRows:[2,502]});
+  const second=await (await call(directory+"?q=volume&page=2",undefined,camille)).json();
+  assert.equal(second.total,998);
+  assert.equal(second.couples.length,25);
+  assert.equal(second.couples[0].familyName,"Volume 026");
+  const repeat=await call(directory+"/import",{rows:bulk.slice(0,26)},ruth);
+  assert.equal((await repeat.json()).inserted,0);
+  assert.deepEqual((await (await call(directory+"?q=berard",undefined,ruth)).json()).couples[0].children,["Léon","Lou"]);
+  assert.ok((await fetch(base+"/inscriptions/fiances/")).ok);
+  assert.ok((await fetch(base+"/inscriptions/regularisation/")).ok);
+  assert.ok((await fetch(base+"/inscriptions/enfants/")).ok);
+  if(process.argv.includes("--browser")){
+    const {verifyBrowser}=await import("./verify-browser.mjs");
+    await verifyBrowser(base,password);
+  }
+  if(process.argv.includes("--load")){
+    for(const clients of [10,20,30]){
+      const durations=[];
+      await Promise.all(Array.from({length:clients},async (_,i)=>{
+        const cookie=i%2?ruth:camille;
+        for(let j=0;j<12;j++){
+          const started=performance.now();
+          const endpoint=j%2?"/api/vdc/espace":"/api/vdc/dossiers/couple";
+          const response=await call(endpoint,undefined,cookie);
+          assert.equal(response.status,200);
+          const result=await response.json();
+          if(j%2) assert.deepEqual(result.cases.map(row=>row.id),["couple"]);
+          else assert.equal("notes" in result,cookie===ruth);
+          durations.push(performance.now()-started);
+        }
+      }));
+      durations.sort((a,b)=>a-b);
+      console.log(`Charge locale : ${clients} clients, ${durations.length} requêtes, p95 ${Math.round(durations[Math.ceil(durations.length*0.95)-1])} ms.`);
+    }
+  }
+  if(process.argv.includes("--restore")){
+    const {verifyRestore}=await import("./verify-restore.mjs");
+    verifyRestore(run,dir);
+  }
+  console.log("Recette Worker réussie : Better Auth, D1, droits, décisions, jour J, délégation et inscriptions.");
+}finally{
+  if(worker?.pid){try{process.kill(-worker.pid,"SIGTERM");}catch{}}
+  rmSync(dir,{recursive:true,force:true});
+}

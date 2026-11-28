@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import fields as render_fields, token with context %}
+{% block title %}{{ programs[kind] }}{% endblock %}
+{% block content %}
+<div class="public-card form-card">
+  <a class="back" href="{{ url_for('public_forms' if public else 'children' if kind == 'enfants' else 'couples') }}">Revenir à la liste</a>
+  <h1>{{ programs[kind] }}</h1>
+  {% if form_error %}<p class="notice error" role="alert">{{ form_error }}</p>{% endif %}
+  {% if active %}
+  <form method="post" class="stack" data-application>
+    {{ token() }}
+    <div hidden><label>Laisser vide<input name="website" tabindex="-1" autocomplete="off"></label></div>
+    {% if kind == 'enfants' %}
+      <label class="field">Cérémonie <span class="req">*</span><select name="event" required>
+      {% if ceremonies|length != 1 %}<option value="">Choisir une cérémonie</option>{% endif %}
+      {% for ceremony in ceremonies %}<option value="{{ ceremony.id }}" data-day="{{ ceremony.day }}" {% if values.get('event')==ceremony.id %}selected{% endif %}>{{ date_fr(ceremony.day) }} · {{ ceremony.place }}</option>{% endfor %}
+      </select></label>
+      <h2>Famille</h2>
+      {{ render_fields(fields,values) }}
+      {% if not public %}
+      <label class="field">Famille connue de l’équipe ?<select name="known"><option value="">À préciser</option><option value="yes" {% if values.get('known')=='yes' %}selected{% endif %}>Oui</option><option value="no" {% if values.get('known')=='no' %}selected{% endif %}>Non</option></select></label>
+      {% endif %}
+      <div id="child-fields">
+        {% for name,birth in children %}<fieldset class="child-entry"><legend>Enfant</legend>
+          <label class="field">Prénom et nom <span class="req">*</span><input name="child_name" value="{{ name }}" maxlength="160" required></label>
+          <label class="field">Date de naissance <span class="req">*</span><input type="date" name="birth" value="{{ birth }}" required></label>
+          <output class="age-preview" aria-live="polite"></output>
+          <button class="quiet remove-child" type="button" {% if loop.first %}hidden{% endif %}>Retirer cet enfant</button>
+        </fieldset>{% endfor %}
+      </div>
+      <button id="add-child" class="secondary" type="button">Ajouter un autre enfant</button>
+    {% else %}
+      {{ render_fields(fields,values) }}
+    {% endif %}
+    <p class="privacy">{{ notice }}</p>
+    <button class="primary">{{ 'Envoyer la demande' if public else 'Enregistrer l’inscription' }}</button>
+  </form>
+  {% else %}
+  <p class="notice">Les inscriptions sont momentanément fermées. <a href="mailto:mariage.icclyon@gmail.com">Contacter le département</a></p>
+  {% endif %}
+</div>
+{% endblock %}

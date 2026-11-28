@@ -1,0 +1,79 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import title, token, option with context %}
+{% block title %}Équipe{% endblock %}
+{% block content %}
+<div class="heading"><div>{{ title('Équipe') }}</div>
+  <div class="actions">
+  <a class="button secondary" href="{{ url_for('team',ouvrir='anniversaire') }}">Mon anniversaire</a>
+  {% if manage %}<a class="button primary" href="{{ url_for('team',ouvrir='organigramme') }}">Modifier l’organigramme</a>{% endif %}
+  </div>
+</div>
+<div class="grid">
+<section class="card">
+  <h2>Organigramme</h2>
+  <div class="banner next compact"><div><small>Responsable du département</small><strong>{{ people|selectattr('director')|map(attribute='name')|first|default('À pourvoir') }}</strong></div></div>
+  <p>Adjoint · <strong>{{ people|selectattr('deputy')|map(attribute='name')|first|default('À pourvoir') }}</strong></p>
+  <div class="organization">
+  {% for pole in poles %}
+    <div><h3>{{ pole }}</h3><ul class="plain">{% for role in rows if role.pole==pole %}<li><strong>{{ role.name }}</strong> <small>{{ role.role }}</small></li>{% else %}<li>{{ 'Coordination tournante' if pole=='Événements' else 'À pourvoir' }}</li>{% endfor %}</ul></div>
+  {% endfor %}
+  </div>
+  {% if g.member.director %}
+  <p class="actions"><a href="{{ url_for('team',ouvrir='delegation') }}">Gérer la délégation</a><a href="{{ url_for('team',ouvrir='reception') }}">Réception des inscriptions</a></p>
+  {% endif %}
+</section>
+<section class="card"><h2>Prochains anniversaires</h2>
+  {% for day,name in birthdays %}<p class="birthday"><strong>{{ name }}</strong><br>{{ date_fr(day.isoformat()).rsplit(' ',1)[0] }}</p>
+  {% else %}<p>Aucun anniversaire partagé pour le moment.</p>{% endfor %}
+  <p class="footnote">Jour et mois, partagés sur accord.</p>
+</section>
+</div>
+{% endblock %}
+{% block overlay %}
+{% if panel=='anniversaire' or (manage and (person or panel=='organigramme')) or (g.member.director and panel in ['delegation','reception']) %}
+<div class="scrim"><a href="{{ url_for('team') }}" aria-label="Fermer le panneau" tabindex="-1"></a></div>
+<aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+  <div class="drawer-top"><small>Équipe</small><a class="button quiet" href="{{ url_for('team') }}">Fermer</a></div>
+  {% if panel=='anniversaire' %}
+  <h2 id="drawer-title" tabindex="-1">Mon anniversaire</h2><p>{{ g.member.name }}</p>
+  <form method="post" class="stack" action="{{ url_for('birthday') }}" data-birthday>{{ token() }}
+    <div class="form-grid">
+    <label class="field">Jour<select name="day"><option value="">Choisir…</option>{% for day in range(1,32) %}<option value="{{ day }}" {% if day==g.member.birth_day %}selected{% endif %}>{{ day }}</option>{% endfor %}</select></label>
+    <label class="field">Mois<select name="month"><option value="">Choisir…</option>{% for month in ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'] %}<option value="{{ loop.index }}" {% if loop.index==g.member.birth_month %}selected{% endif %}>{{ month }}</option>{% endfor %}</select></label>
+    </div>
+    <label class="radio-line"><input type="checkbox" name="share" {% if g.member.show_birthday %}checked{% endif %}> Partager avec l’équipe</label>
+    <div class="notice good share-preview" data-person="{{ g.member.name }}"><strong>Aperçu pour l’équipe</strong><p data-value></p></div>
+    <button class="primary">Enregistrer</button>
+  </form>
+  {% elif panel=='delegation' %}
+  <h2 id="drawer-title" tabindex="-1">Délégation de l’organigramme</h2>
+  <form method="post" class="stack" action="{{ url_for('delegation') }}">{{ token() }}
+    <label class="field">Adjoint<select name="deputy"><option value="">À pourvoir</option>{% for p in people if not p.director %}<option value="{{ p.id }}" {% if p.deputy %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></label>
+    <label class="radio-line"><input type="checkbox" name="delegate" {% if config.delegate %}checked{% endif %}> Autoriser l’adjoint à modifier l’organigramme</label>
+    <button class="primary">Enregistrer la délégation</button>
+  </form>
+  {% elif panel=='reception' %}
+  <h2 id="drawer-title" tabindex="-1">Réception des inscriptions</h2><p>Les nouvelles demandes sont attribuées au référent désigné pour le parcours.</p>
+  <form method="post" class="stack" action="{{ url_for('intake_settings') }}">{{ token() }}
+    {% for field,label,id in [('marriage','EP1MR et EP1MT',config.marriage_intake),('children','Présentation des enfants',config.child_intake)] %}
+    <label class="field">{{ label }}<select name="{{ field }}"><option value="">Inscriptions fermées</option>{% for p in people if field=='children' or p.pastoral %}<option value="{{ p.id }}" {% if p.id==id %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></label>
+    {% endfor %}
+    <button class="primary">Enregistrer</button>
+  </form>
+  {% elif person %}
+  <h2 id="drawer-title" tabindex="-1">{{ person.name }}</h2><h3>Affectations dans l’équipe</h3>
+  <form method="post" class="stack" action="{{ url_for('update_team') }}">{{ token() }}
+    <input type="hidden" name="target" value="{{ person.id }}">
+    {% for pole in poles %}{% set assignment=(rows|selectattr('member_id','equalto',person.id)|selectattr('pole','equalto',pole)|first) %}
+    <label class="field">{{ pole }}<select name="pole{{ loop.index0 }}"><option value="">Aucune affectation</option>{% for role in roles %}<option {% if assignment is defined and assignment.role==role %}selected{% endif %}>{{ role }}</option>{% endfor %}</select></label>
+    {% endfor %}
+    <p class="footnote">Une personne peut servir dans plusieurs pôles.</p>
+    <button class="primary">Enregistrer les affectations</button>
+  </form>
+  {% else %}
+  <h2 id="drawer-title" tabindex="-1">Modifier l’organigramme</h2><p>Choisissez le membre dont vous souhaitez modifier les affectations.</p>
+  <ul class="history">{% for p in people %}<li><a href="{{ url_for('team',membre=p.id) }}">{{ p.name }}</a></li>{% endfor %}</ul>
+  {% endif %}
+</aside>
+{% endif %}
+{% endblock %}

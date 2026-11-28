@@ -1,0 +1,108 @@
+name: VDC VDF · Vérifier et livrer
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [production]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  WRANGLER_SEND_METRICS: "false"
+
+defaults:
+  run:
+    shell: bash
+    working-directory: web
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm audit --audit-level=moderate
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npx --no-install playwright-core install --with-deps chromium
+      - run: npm run test:local
+      - run: npx --no-install wrangler deploy --dry-run
+      - run: npm run build:vercel
+
+  release:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    environment: vdc-production
+    concurrency:
+      group: vdc-production
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      VDC_WORKER_NAME: ${{ vars.VDC_WORKER_NAME }}
+      VDC_D1_DATABASE: ${{ vars.VDC_D1_DATABASE }}
+      VDC_D1_ID: ${{ vars.VDC_D1_ID }}
+      VDC_API_ORIGIN: ${{ vars.VDC_API_ORIGIN }}
+      VDC_APP_ORIGIN: ${{ vars.VDC_APP_ORIGIN }}
+      VDC_GATEWAY_SECRET: ${{ secrets.VDC_GATEWAY_SECRET }}
+      VERCEL_PRODUCTION_HOOK: ${{ secrets.VERCEL_PRODUCTION_HOOK }}
+      VDC_RELEASE_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Vérifier les prérequis de production
+        run: |
+          main_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          if [[ "$main_sha" != "$GITHUB_SHA" ]]; then
+            echo '::error::Le commit vérifié doit être la tête de main.'
+            exit 1
+          fi
+          production_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/production" --jq '.object.sha')
+          comparison=$(gh api "repos/$GITHUB_REPOSITORY/compare/$production_sha...$GITHUB_SHA?per_page=1" --jq '.status')
+          case "$comparison" in
+            ahead|identical) ;;
+            *) echo '::error::La branche production doit pouvoir avancer sans réécriture.'; exit 1 ;;
+          esac
+          node scripts/release.mjs preflight
+          node scripts/wrangler-config.mjs
+          npx --no-install wrangler secret list --config wrangler.production.json --format json | \
+            jq -e 'map(.name) | index("BETTER_AUTH_SECRET") != null and index("VDC_GATEWAY_SECRET") != null' > /dev/null
+          npx --no-install wrangler deploy --dry-run --config wrangler.production.json
+      - name: Sauvegarder le point D1 et publier le Worker
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')" = "$GITHUB_SHA"
+          npx --no-install wrangler d1 time-travel info DB --config wrangler.production.json --json >> "$GITHUB_STEP_SUMMARY"
+          npx --no-install wrangler d1 migrations apply DB --remote --config wrangler.production.json
+          npx --no-install wrangler deploy --config wrangler.production.json --var "VDC_RELEASE_SHA:$GITHUB_SHA"
+          node scripts/release.mjs worker
+      - name: Livrer le même commit sur Vercel
+        run: |
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/production" -f "sha=$GITHUB_SHA" -F force=false --silent
+          if ! node scripts/release.mjs site; then
+            curl --silent --show-error --fail --request POST --output /dev/null "$VERCEL_PRODUCTION_HOOK"
+            node scripts/release.mjs site
+          fi
