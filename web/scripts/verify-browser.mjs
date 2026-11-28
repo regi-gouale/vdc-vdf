@@ -109,6 +109,15 @@ export async function verifyBrowser(base,password) {
     const [name,given]=await Promise.all([last.boundingBox(),first.boundingBox()]);
     assert.ok(aligned?Math.abs(name.y-given.y)<1&&name.x+name.width<given.x:name.y+name.height<=given.y);
   };
+  const checkCenteredDialog=async(page,dialog)=>{
+    await dialog.waitFor();
+    assert.equal(await dialog.getAttribute("data-slot"),"dialog-content");
+    const bounds=await dialog.boundingBox();
+    const {width,height}=page.viewportSize();
+    assert.ok(bounds&&bounds.x>0&&bounds.y>0);
+    assert.ok(Math.abs(2*bounds.x+bounds.width-width)<2);
+    assert.ok(Math.abs(2*bounds.y+bounds.height-height)<2);
+  };
   try {
     await signIn(desktop,2);
     await audit(desktop,"01-accueil");
@@ -193,7 +202,7 @@ export async function verifyBrowser(base,password) {
     await desktop.getByRole("heading",{name:/Couple de recette/}).waitFor();
     await audit(desktop,"02-dossier");
     await desktop.getByRole("button",{name:"Modifier la fiche"}).click();
-    await desktop.getByRole("dialog",{name:"Suivi du couple"}).waitFor();
+    await checkCenteredDialog(desktop,desktop.getByRole("dialog",{name:"Suivi du couple"}));
     await audit(desktop,"03-edition");
     await desktop.keyboard.press("Escape");
     await desktop.getByRole("dialog").waitFor({state:"hidden"});
@@ -381,9 +390,8 @@ export async function verifyBrowser(base,password) {
     await mobile.getByRole("button",{name:"Ma photo",exact:true}).waitFor();
     await checkActionRows(mobile,1);
     await mobile.getByRole("button",{name:"Ma photo",exact:true}).tap();
-    const photoSheet=mobile.getByRole("dialog",{name:"Ma photo"});
-    await photoSheet.waitFor();
-    assert.equal(await photoSheet.evaluate(sheet=>sheet.getBoundingClientRect().width),320);
+    const photoDialog=mobile.getByRole("dialog",{name:"Ma photo"});
+    await checkCenteredDialog(mobile,photoDialog);
     await audit(mobile,"08-photo-mobile");
     const png=await mobile.evaluate(()=>{
       const canvas=document.createElement("canvas");
@@ -395,9 +403,9 @@ export async function verifyBrowser(base,password) {
       return canvas.toDataURL().split(",")[1];
     });
     const file={name:"portrait-test.png",mimeType:"image/png",buffer:Buffer.from(png,"base64")};
-    await photoSheet.getByLabel("Choisir une photo").setInputFiles(file);
-    await photoSheet.getByRole("button",{name:"Enregistrer la photo"}).tap();
-    await photoSheet.waitFor({state:"hidden"});
+    await photoDialog.getByLabel("Choisir une photo").setInputFiles(file);
+    await photoDialog.getByRole("button",{name:"Enregistrer la photo"}).tap();
+    await photoDialog.waitFor({state:"hidden"});
     await mobile.getByText("Photo de profil enregistrée.",{exact:true}).waitFor();
     const savedPhoto=mobile.locator('li img[src^="/api/vdc/equipe/photo/3?"]');
     await savedPhoto.waitFor();
@@ -411,14 +419,14 @@ export async function verifyBrowser(base,password) {
     await mobile.reload();
     await savedPhoto.waitFor();
     await mobile.getByRole("button",{name:"Ma photo",exact:true}).tap();
-    await checkActionRows(mobile,1,photoSheet);
-    await photoSheet.getByRole("button",{name:"Retirer la photo"}).tap();
+    await checkActionRows(mobile,1,photoDialog);
+    await photoDialog.getByRole("button",{name:"Retirer la photo"}).tap();
     await mobile.getByText("Photo de profil retirée.",{exact:true}).waitFor();
     await savedPhoto.waitFor({state:"detached"});
     assert.equal((await desktop.request.get(base+photoUrl)).status(),404);
     await mobile.getByRole("button",{name:"Ma photo",exact:true}).tap();
-    await photoSheet.getByLabel("Choisir une photo").setInputFiles(file);
-    await photoSheet.getByRole("button",{name:"Enregistrer la photo"}).tap();
+    await photoDialog.getByLabel("Choisir une photo").setInputFiles(file);
+    await photoDialog.getByRole("button",{name:"Enregistrer la photo"}).tap();
     await savedPhoto.waitFor();
     assert.notEqual(await savedPhoto.getAttribute("src"),photoUrl);
 
@@ -489,7 +497,7 @@ export async function verifyBrowser(base,password) {
     const deepLink=await browser.newPage({viewport:{width:390,height:500}});
     await signIn(deepLink,2,"/dossiers/?id=couple&ouvrir=contact");
     const answers=deepLink.getByRole("dialog",{name:"Réponses à l’inscription"});
-    await answers.waitFor();
+    await checkCenteredDialog(deepLink,answers);
     await answers.getByText(/Réponse précédente « Depuis la rentrée »/).waitFor();
     assert.equal(await answers.locator('input[name="baptism-detail-amount"]').inputValue(),"2");
     await answers.getByText(/Réponse précédente « En décembre 2021 »/).waitFor();
@@ -509,8 +517,9 @@ export async function verifyBrowser(base,password) {
     await answers.waitFor();
     assert.equal(new URL(deepLink.url()).searchParams.get("id"),"couple");
     const close=answers.getByRole("button",{name:"Fermer"});
-    await answers.evaluate(sheet=>sheet.scrollTop=sheet.scrollHeight);
-    assert.ok(await answers.evaluate(sheet=>sheet.scrollTop>0));
+    const answerBody=answers.locator('[data-slot="dialog-body"]');
+    await answerBody.evaluate(body=>body.scrollTop=body.scrollHeight);
+    assert.ok(await answerBody.evaluate(body=>body.scrollTop>0));
     const closeBox=await close.boundingBox();
     assert.ok(closeBox&&closeBox.y>=0&&closeBox.y+closeBox.height<=500);
     await close.click();

@@ -12,7 +12,7 @@ import {DataForm,Field,FormSelect,text} from "./forms";
 import {Checkbox} from "./ui/checkbox";
 import {Button,buttonVariants} from "./ui/button";
 import {Card} from "./ui/card";
-import {EditorSheet} from "./editor-sheet";
+import {EditorDialog} from "./editor-dialog";
 import {CollaboratorAccountSheet,PasswordChangeSheet,ProfileNameSheet,TeamPermissionsSheet,teamAccountLabel} from "./account-settings";
 import {MemberAvatar} from "./member-avatar";
 import {ProfilePhotoEditor} from "./profile-photo-editor";
@@ -65,7 +65,7 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
         </ul>
       </Card>
     </div></div>
-    {panel&&visible&&<EditorSheet title={heading} description={panel==="photo"||panel==="anniversaire"?member.name:"Équipe"} close={()=>void setPanel(null)}>
+    {panel&&visible&&<EditorDialog title={heading} description={panel==="photo"||panel==="anniversaire"?member.name:"Équipe"} close={()=>void setPanel(null)}>
       {panel==="photo"&&profile&&<ProfilePhotoEditor person={profile} saved={async message=>{
         await refresh();await setPanel(null);setPhotoMessage(message);
       }}/>}
@@ -83,7 +83,7 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
           <div className="flex items-center justify-between gap-3"><span className="min-w-0 wrap-anywhere">{person.name}</span>
             <Button variant="outline" aria-label={`Choisir ${person.name}`} onClick={()=>setTarget(person.id)}>Choisir</Button></div>
         </li>)}</ul>)}
-    </EditorSheet>}
+    </EditorDialog>}
     {!!member.director&&(panel==="delegation"||panel==="reception")&&
       <AdministrationSheet panel={panel} data={data} save={async()=>{await refresh();await setPanel(null);}} close={()=>void setPanel(null)}/>}
   </>;
@@ -154,7 +154,7 @@ function AdministrationSheet({panel,data,save,close}:{
   const peopleOptions=data.people.map(person=>({value:String(person.id),label:teamAccountLabel(person),director:person.director,pastoral:person.pastoral}));
   const marriageOptions=[closedIntake,...peopleOptions.filter(person=>person.pastoral)];
   const submit=async(body:unknown)=>{await api(`/equipe/${panel}`,body);await save();};
-  return <EditorSheet title={panel==="delegation"?"Délégation de l’organigramme":"Réception des inscriptions"} description="Paramètres" close={close}>
+  return <EditorDialog title={panel==="delegation"?"Délégation de l’organigramme":"Réception des inscriptions"} description="Paramètres" close={close}>
     {panel==="delegation"?<DataForm label="Enregistrer la délégation" onSubmit={form=>submit({deputy:Number(text(form,"deputy"))||null,delegate:form.has("delegate")})}>
       <Field label="Adjoint"><FormSelect name="deputy" defaultValue={String(data.people.find(p=>p.deputy)?.id??"")}
         options={[{value:"",label:"À pourvoir"},...peopleOptions.filter(person=>!person.director)]}/></Field>
@@ -172,5 +172,5 @@ function AdministrationSheet({panel,data,save,close}:{
         options={[closedIntake,...peopleOptions]}/></Field>
       <p className="footnote">Les référents EP1MR et EP1MT doivent pouvoir consigner les décisions pastorales. Les inscriptions enfants demandent aussi une cérémonie à venir ouverte aux inscriptions.</p>
     </DataForm>}
-  </EditorSheet>;
+  </EditorDialog>;
 }

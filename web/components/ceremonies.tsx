@@ -7,7 +7,7 @@ import {api} from "@/lib/api";
 import {dateFr,today} from "@/lib/domain";
 import type {Ceremony} from "@/lib/types";
 import {cn} from "@/lib/utils";
-import {EditorSheet} from "./editor-sheet";
+import {EditorDialog} from "./editor-dialog";
 import {DateField} from "./date-field";
 import {DataForm,Field,text} from "./forms";
 import {Button,buttonVariants} from "./ui/button";
@@ -61,7 +61,7 @@ export function CeremonyEditor({event,refresh,close,saved}:{
   event?:Ceremony;refresh:()=>Promise<void>;close:()=>void;saved:(id:string)=>void|Promise<void>;
 }){
   const [id]=useState(()=>event?.id??crypto.randomUUID());
-  return <EditorSheet title={event?"Modifier la cérémonie":"Nouvelle cérémonie"}
+  return <EditorDialog title={event?"Modifier la cérémonie":"Nouvelle cérémonie"}
     description="Présentation des enfants" close={close}>
     <DataForm label={event?"Enregistrer":"Créer la cérémonie"}
       secondaryAction={<Button type="button" variant="outline" onClick={close}>Annuler</Button>}
@@ -75,7 +75,7 @@ export function CeremonyEditor({event,refresh,close,saved}:{
       <label className="check-inline"><Checkbox name="open" defaultChecked={!!event?.open}/> Ouvrir les inscriptions publiques</label>
       <p className="footnote">Le formulaire public propose les dates du jour et à venir dont les inscriptions sont ouvertes.</p>
     </DataForm>
-  </EditorSheet>;
+  </EditorDialog>;
 }
 
 function CeremonyList({events,past=false,edit}:{

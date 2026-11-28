@@ -16,7 +16,7 @@ import {Button,buttonVariants} from "./ui/button";
 import {Input} from "./ui/input";
 import {Textarea} from "./ui/textarea";
 import {Card} from "./ui/card";
-import {EditorSheet} from "./editor-sheet";
+import {EditorDialog} from "./editor-dialog";
 import {DateField} from "./date-field";
 import {InterviewNotes} from "./interview-notes";
 type Panel="suivi"|"decision"|"date"|"note"|"equipe"|"contact"|"intervenants";
@@ -136,9 +136,9 @@ export function CaseScreen({people,field}:{people:Person[];field:boolean}){
       </div>
     </Card>
     <details className="details-panel"><summary>Historique du dossier</summary><ul className="history">{item.history.map((h,i)=><li key={i}><strong>{h.label}</strong><small>{h.name||"Formulaire public"} · {dateFr(h.created_at.slice(0,10))}</small></li>)}</ul></details>
-    {panel==="note"&&allow&&<EditorSheet title="Notes d’entretien" description={item.title} close={()=>void setPanel(null)} scrollContent={false}>
+    {panel==="note"&&allow&&<EditorDialog title="Notes d’entretien" description={item.title} close={()=>void setPanel(null)} scrollContent={false}>
       <InterviewNotes notes={item.notes??[]} save={item.editable?(body,id)=>mutate("notes",{body,id}):undefined}/>
-    </EditorSheet>}
+    </EditorDialog>}
     {panel&&panel!=="note"&&allow&&<CasePanel key={panel} panel={panel} item={item} people={people.filter(p=>p.id!==item.ref)} close={()=>void setPanel(null)}
       run={async(op,values)=>{await mutate(op,values);await setPanel(null);setNotice("Dossier mis à jour.");}}/>}
   </>;
@@ -198,7 +198,7 @@ function CasePanel({panel,item,people,close,run}:{panel:Exclude<Panel,"note">;it
   const labels={suivi:item.kind==="enfants"?"Suivi de l’enfant":"Suivi du couple",decision:"Validation des pasteurs",date:"Date de bénédiction",equipe:"Équipe de suivi",contact:"Réponses à l’inscription",intervenants:"Modérateur et prédicateur"};
   const [decision,setDecision]=useState(item.decision);
   const child=item.kind==="enfants";
-  return <EditorSheet title={labels[panel]} description={item.title} close={close}>
+  return <EditorDialog title={labels[panel]} description={item.title} close={close}>
     {panel==="decision"&&<DataForm label="Enregistrer la décision" onSubmit={form=>run("decider",{decision,day:text(form,"day"),followup:text(form,"followup"),note:text(form,"note")})}>
       <fieldset className="choice-group"><legend>Décision des pasteurs</legend><RadioGroup name="decision" value={decision} onValueChange={value=>setDecision(String(value))}>{Object.entries(decisions).map(([value,label])=><label className="radio-line" key={value}><RadioGroupItem value={value}/>{label}</label>)}</RadioGroup></fieldset>
       {decision!=="waiting"&&<DateField label="Date de la décision" name="day" defaultValue={item.decision_date||""} max={today()} required/>}
@@ -226,5 +226,5 @@ function CasePanel({panel,item,people,close,run}:{panel:Exclude<Panel,"note">;it
             options={opts.map(value=>({value,label:childProgress[value]}))}/></Field>)}
       </>:<><Field label="Couple coach"><Input name="coach" defaultValue={item.coach} maxLength={180}/></Field><DateField label="Échéance" name="due" defaultValue={item.due||""}/></>}
       <Field label="Prochaine action"><Input name="action" defaultValue={child?"":item.action} maxLength={180} required={!child}/></Field></DataForm>}
-  </EditorSheet>;
+  </EditorDialog>;
 }

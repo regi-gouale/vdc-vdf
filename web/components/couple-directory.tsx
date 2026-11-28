@@ -8,7 +8,7 @@ import {directoryApi,directoryPageSize,marriageYears,maxNameLength,splitChildren
 import {dateFr,today} from "@/lib/domain";
 import {CoupleImport} from "./couple-import";
 import {DateField} from "./date-field";
-import {EditorSheet} from "./editor-sheet";
+import {EditorDialog} from "./editor-dialog";
 import {DataForm,ErrorNotice,Field,text} from "./forms";
 import {Cell,Table} from "./workspace";
 import {Button} from "./ui/button";
@@ -127,10 +127,10 @@ export function CoupleDirectory(){
         </div>
       </nav>}
     </Card>
-    {panel&&<EditorSheet
+    {panel&&<EditorDialog
       title={panel==="import"?"Importer des couples":couple?`Famille ${couple.familyName}`:"Ajouter un couple"}
       description="Familles" close={()=>setPanel(null)}>
       {panel==="import"?<CoupleImport imported={refresh}/>:<CoupleForm couple={couple} save={save}/>}
-    </EditorSheet>}
+    </EditorDialog>}
   </>;
 }
