@@ -2,8 +2,9 @@ import type {Database} from "./d1.ts";
 import {hashPassword} from "better-auth/crypto";
 import {z} from "zod";
 import {passwordMaxLength,passwordMinLength} from "../lib/account-password.ts";
-import {id,isoDay,poles,required,roles,today} from "../lib/domain.ts";
+import {id,isoDay,kindSchema,poles,required,roles,today} from "../lib/domain.ts";
 import {upcomingBirthdays,type SharedBirthday} from "../lib/dates.ts";
+import {acceptsApplications,intakeField} from "../lib/intake.ts";
 import type {Ceremony,Member,TeamPerson} from "../lib/types.ts";
 import {all,conflict,execute,forbidden,invalid,select,settings} from "./lib.ts";
 
@@ -19,9 +20,42 @@ export async function team(db:Database,m:Member) {
     all<{member_id:number;name:string;pole:string;role:string}>(db,"SELECT a.*,m.name FROM assignment a JOIN member m ON m.id=a.member_id ORDER BY m.name"),
     birthdayList(db,currentDay),all<Ceremony>(db,"SELECT id,day,place,open FROM ceremony ORDER BY (day<?),day",currentDay),
   ]);
-  return {people,assignments,birthdays,ceremonies,manage:!!(m.director||m.deputy&&config?.delegate),config:m.director?config:null};
+  const hasPublicCeremony=ceremonies.some(event=>event.open&&event.day>=currentDay);
+  const intake={
+    fiances:acceptsApplications("fiances",config?.fiances_intake,hasPublicCeremony),
+    regularisation:acceptsApplications("regularisation",config?.regularisation_intake,hasPublicCeremony),
+    enfants:acceptsApplications("enfants",config?.child_intake,hasPublicCeremony),
+  };
+  return {people,assignments,birthdays,ceremonies,intake,hasPublicCeremony,
+    manage:!!(m.director||m.deputy&&config?.delegate),config:m.director?config:null};
 }
 const personId=z.number().int().positive();
+const formReceptionSchema=z.strictObject({kind:kindSchema,recipient:personId.nullable(),expectedRecipient:personId.nullable()});
+
+async function updateFormReception(db:Database,input:Record<string,unknown>){
+  const {kind,recipient,expectedRecipient}=formReceptionSchema.parse(input);
+  const field=intakeField[kind];
+  const marriage=kind!=="enfants";
+  const eligible=marriage?"id=? AND pastoral=1":"id=?";
+  const otherField=kind==="fiances"?intakeField.regularisation:intakeField.fiances;
+  const legacy=marriage?`,marriage_intake=CASE WHEN ${otherField}=? THEN ${otherField} ELSE NULL END`:"";
+  const ceremony="EXISTS(SELECT 1 FROM ceremony WHERE open=1 AND day>=?)";
+  const day=today();
+  const updated=await execute(db,`UPDATE settings SET ${field}=?${legacy}
+    WHERE id=1 AND ${field} IS ?
+    AND (? IS NULL OR EXISTS(SELECT 1 FROM member WHERE ${eligible}))
+    ${marriage?"":`AND (? IS NULL OR ${ceremony})`}
+    RETURNING id`,recipient,...(marriage?[recipient]:[]),expectedRecipient,recipient,recipient,
+    ...(marriage?[]:[recipient,day])).first();
+  if(updated)return updated;
+  if(recipient&&!await select(db,`SELECT id FROM member WHERE ${eligible}`,recipient)){
+    throw invalid(marriage?"Le référent doit pouvoir consigner les décisions pastorales.":"Sélectionnez un membre de l’équipe.");
+  }
+  if(recipient&&!marriage&&!await select(db,`SELECT 1 WHERE ${ceremony}`,day)){
+    throw conflict("Ouvrez les inscriptions d’une cérémonie à venir avant d’ouvrir ce formulaire.");
+  }
+  throw conflict("Le réglage de ce formulaire a changé. Actualisez la page, puis réessayez.");
+}
 const displayName=z.string().trim().max(120,"Le nom d’affichage est trop long.");
 const collaboratorSchema=z.strictObject({
   name:displayName.optional(),
@@ -107,6 +141,7 @@ export async function teamUpdate(db:Database,m:Member,userId:string,op:string,in
     ]);
   }
   if(op==="reception"){
+    if("kind" in input)return updateFormReception(db,input);
     const {fiances,regularisation,children}=z.strictObject({
       fiances:personId.nullable(),regularisation:personId.nullable(),children:personId.nullable(),
     }).parse(input);

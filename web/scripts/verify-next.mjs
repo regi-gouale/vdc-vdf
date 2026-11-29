@@ -157,6 +157,34 @@ try{
   assert.equal(afterSelection.team.config.regularisation_intake,assignment.target);
   assert.equal(afterSelection.team.people.find(person=>person.id===assignment.target)?.email,account.email);
   const fiancesForm="/api/vdc/inscriptions/fiances",regularisationForm="/api/vdc/inscriptions/regularisation";
+  const childForm="/api/vdc/inscriptions/enfants",ceremonyPath="/api/vdc/equipe/ceremonie";
+  const publicIntake=async path=>(await (await call(path)).json()).active;
+  const updateFiances={kind:"fiances",recipient:null,expectedRecipient:2};
+  const updateRegularisation={kind:"regularisation",recipient:null,expectedRecipient:assignment.target};
+  assert.equal((await call(reception,updateFiances,ruth)).status,403);
+  assert.deepEqual((await Promise.all([updateFiances,updateRegularisation].map(body=>call(reception,body,leslie)))).map(r=>r.status),[200,200]);
+  const memberIntake=(await (await call("/api/vdc/espace",undefined,camille)).json()).team;
+  assert.equal(memberIntake.config,null);
+  assert.deepEqual(memberIntake.intake,{fiances:false,regularisation:false,enfants:true});
+  assert.equal(await publicIntake(fiancesForm),false);
+  assert.equal(await publicIntake(regularisationForm),false);
+  assert.equal((await call(reception,{...updateFiances,recipient:2},leslie)).status,409);
+  const openFiances={...updateFiances,expectedRecipient:null,recipient:2};
+  assert.equal((await call(reception,{...openFiances,recipient:3},leslie)).status,400);
+  assert.equal((await call(reception,openFiances,leslie)).status,200);
+  assert.equal(await publicIntake(fiancesForm),true);
+  assert.equal(await publicIntake(regularisationForm),false);
+
+  const ceremony={id:"presentation",day:future,place:"Lyon"};
+  const nextCeremony={id:"presentation-b",day:later,place:"Vaulx"};
+  for(const event of [ceremony,nextCeremony])assert.equal((await call(ceremonyPath,{...event,open:false},leslie)).status,200);
+  assert.equal(await publicIntake(childForm),false);
+  const updateChildren={kind:"enfants",expectedRecipient:4,recipient:3};
+  assert.equal((await call(reception,updateChildren,leslie)).status,409,"Une cérémonie passée ne peut pas ouvrir le formulaire.");
+  for(const event of [ceremony,nextCeremony])assert.equal((await call(ceremonyPath,{...event,open:true},leslie)).status,200);
+  assert.equal((await call(reception,updateChildren,leslie)).status,200);
+  assert.equal(await publicIntake(childForm),true);
+
   assert.equal((await call(reception,{...newReception,fiances:null},leslie)).status,200);
   assert.equal((await (await call(fiancesForm)).json()).active,false);
   assert.equal((await call(fiancesForm,{answers:legacyAnswers})).status,409);

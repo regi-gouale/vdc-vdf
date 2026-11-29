@@ -19,6 +19,7 @@ import {Ceremonies,CeremonyCreateButton,CeremonyEditor} from "./ceremonies";
 export function Children({cases,team,member,refresh,register}:{cases:DossierRow[];team:TeamData;member:Member;refresh:()=>Promise<void>;register:(id:string)=>void}){
   const [ceremony,setCeremony]=useQueryState("ceremonie");
   const [view,setView]=useQueryState("vue",parseAsStringEnum(["jour-j","ceremonies"]));
+  const [from]=useQueryState("depuis");
   const [creating,setCreating]=useState(false);
   const [notice,setNotice]=useState("");
   const currentDay=today();
@@ -30,7 +31,7 @@ export function Children({cases,team,member,refresh,register}:{cases:DossierRow[
   const rows=cases.filter(row=>row.kind==="enfants"&&row.event_id===event?.id).sort((a,b)=>a.title.localeCompare(b.title,"fr"));
   const confirmed=rows.filter(row=>row.participation==="confirmed");
   if(view==="ceremonies")return <Ceremonies events={team.ceremonies} canManage={team.manage}
-    refresh={refresh} back={()=>void setView(null)}/>;
+    refresh={refresh} back={()=>void setView(null)} fromForms={from==="formulaires"}/>;
   return <>
     <header className="grid gap-4 child-heading">
       <div className="page-heading">

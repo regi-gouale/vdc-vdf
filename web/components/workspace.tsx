@@ -1,9 +1,9 @@
 "use client";
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useState} from "react";
 import Link from "next/link";
 import {useRouter} from "next/navigation";
 import {parseAsStringEnum,useQueryState} from "nuqs";
-import {IconArrowRight,IconCalendarEvent,IconCake,IconCheck,IconChevronDown,IconCopy,IconFolder,IconHeartHandshake,IconPlus} from "@tabler/icons-react";
+import {IconArrowRight,IconCalendarEvent,IconCake,IconChevronDown,IconFolder,IconHeartHandshake,IconPlus} from "@tabler/icons-react";
 import {api,ApiError} from "@/lib/api";
 import {authClient} from "@/lib/auth-client";
 import {dateFr,kindSchema,kinds,programs,stages,today,type Kind} from "@/lib/domain";
@@ -13,6 +13,7 @@ import {returnPath} from "@/lib/return-path";
 import type {Birthday,Ceremony,DossierRow,Member,TeamPerson,Settings} from "@/lib/types";
 import {Application,casePath,DataForm,ErrorNotice,Field,fieldPath,FormSelect,text} from "./forms";
 import {CaseScreen} from "./case-screen";
+import {FormCatalog} from "./form-catalog";
 import {Children} from "./children";
 import {Team,TeamSettings} from "./team";
 import {CoupleDirectory} from "./couple-directory";
@@ -30,7 +31,7 @@ import {Table as UiTable, TableBody, TableCell, TableHead, TableHeader, TableRow
 import {AppSidebar,workspaceLabels} from "./app-sidebar";
 
 export type TeamData={people:TeamPerson[];assignments:{member_id:number;name:string;pole:string;role:string}[];
-  birthdays:Birthday[];ceremonies:Ceremony[];manage:boolean;config:Settings|null};
+  birthdays:Birthday[];ceremonies:Ceremony[];intake:Record<Kind,boolean>;hasPublicCeremony:boolean;manage:boolean;config:Settings|null};
 type Space={member:Member;cases:DossierRow[];team:TeamData};
 function Brand(){
   return <Link href="/inscriptions/" className="public-brand">
@@ -58,60 +59,6 @@ function Login(){
       <Field label="Adresse e-mail"><Input type="email" name="email" autoComplete="username" required/></Field>
       <Field label="Mot de passe"><Input type="password" name="password" autoComplete="current-password" required/></Field>
     </DataForm></Card></PublicShell>;
-}
-function FormCatalog({internal=false}:{internal?:boolean}){
-  const captions=["Pour les fiancés qui préparent leur mariage.","Pour les couples mariés civilement ou à la coutume, ou qui vivent ensemble, et souhaitent une bénédiction nuptiale.","Pour inscrire votre enfant à une présentation à l’église."];
-  const actions=["S’inscrire en EP1MR","S’inscrire en EP1MT","Inscrire un enfant"];
-  return <><h1>Formulaires</h1><div className={cn("application-grid",internal&&"[--application-card-min:17rem]")}>
-    {kinds.map((kind,i)=>{
-      const publicPath=`/inscriptions/${kind}/`;
-      return <Card className="panel" key={kind}>
-        <h2>{programs[kind]}</h2><p className="footnote">{captions[i]}</p>
-        {internal?<PublicFormActions path={publicPath} program={programs[kind]}/>:
-          <Link href={publicPath} className="back mt-auto">{actions[i]} <IconArrowRight className="size-4 shrink-0" aria-hidden/></Link>}
-      </Card>;
-    })}
-  </div></>;
-}
-function PublicFormActions({path,program}:{path:string;program:string}){
-  const [copyMessage,setCopyMessage]=useState("");
-  const [manualUrl,setManualUrl]=useState("");
-  const fallback=useRef<HTMLInputElement>(null);
-  useEffect(()=>{
-    if(manualUrl){
-      fallback.current?.focus();
-      fallback.current?.select();
-    }
-  },[manualUrl]);
-
-  async function copy(){
-    const url=new URL(path,window.location.origin).href;
-    setCopyMessage("");
-    setManualUrl("");
-    try{
-      await navigator.clipboard.writeText(url);
-      const local=["localhost","127.0.0.1","[::1]"].includes(window.location.hostname);
-      setCopyMessage(local?"Lien local copié. Il fonctionne sur cet ordinateur.":"Lien copié. Collez-le dans WhatsApp.");
-    }catch{
-      setManualUrl(url);
-    }
-  }
-
-  const Icon=copyMessage?IconCheck:IconCopy;
-  return <div className="mt-auto grid w-full min-w-0 gap-2">
-    <div className="actions">
-      <Button type="button" variant="outline" aria-label={`Copier le lien public · ${program}`} onClick={()=>void copy()}>
-        <Icon aria-hidden/> Copier le lien
-      </Button>
-      <Link href={path} className="back" aria-label={`Ouvrir le formulaire · ${program}`}>
-        Ouvrir <IconArrowRight className="size-4 shrink-0" aria-hidden/>
-      </Link>
-    </div>
-    <p role="status" className={copyMessage||manualUrl?"footnote":"sr-only"}>
-      {copyMessage||(manualUrl?"Copie automatique indisponible. Copiez le lien ci-dessous.":"")}
-    </p>
-    {manualUrl&&<Field label="Lien public"><Input ref={fallback} value={manualUrl} readOnly onFocus={event=>event.currentTarget.select()}/></Field>}
-  </div>;
 }
 export function Workspace({path}:{path:string[]}){
   const [first,second]=path;
@@ -175,7 +122,7 @@ function Internal({page}:{page:string}){
       page==="repertoire-couples"?<CoupleDirectory/>:
       page==="enfants"?<Children cases={cases} team={team} member={member} refresh={refresh} register={id=>{void setCeremony(id);register("enfants");}}/>:
       page==="equipe"?<Team data={team} member={member} refresh={refresh}/>:
-      page==="formulaires"?<FormCatalog internal/>:
+      page==="formulaires"?<FormCatalog team={team} refresh={refresh}/>:
       page==="parametres"?<TeamSettings data={team} member={member} refresh={refresh}/>:
       <CaseScreen key={currentCase} people={team.people} field={page==="jour-j"}/>}
     </div></SidebarInset>

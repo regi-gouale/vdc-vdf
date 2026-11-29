@@ -52,11 +52,12 @@ type FormSelectProps={
   onValueChange?:(value:string|null)=>void;
   placeholder?:string;
   required?:boolean;
+  "aria-describedby"?:string;
 };
-export function FormSelect({id,options,placeholder="Choisir…",...props}:FormSelectProps){
+export function FormSelect({id,options,placeholder="Choisir…","aria-describedby":description,...props}:FormSelectProps){
   const emptyLabel=options.find(option=>option.value==="")?.label;
   return <Select<string> items={options} {...props}>
-    <SelectTrigger id={id} className="w-full min-w-0">
+    <SelectTrigger id={id} aria-describedby={description} className="w-full min-w-0">
       <SelectValue className="block! min-w-0 truncate" placeholder={emptyLabel??placeholder}/>
     </SelectTrigger>
     <SelectContent align="start" alignItemWithTrigger={false} listLabelledBy={id ? `${id}-label` : undefined}>

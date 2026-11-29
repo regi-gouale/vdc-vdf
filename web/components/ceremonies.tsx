@@ -25,8 +25,8 @@ export function CeremonyCreateButton({canManage,open}:{canManage:boolean;open:()
   </div>;
 }
 
-export function Ceremonies({events,canManage,refresh,back}:{
-  events:Ceremony[];canManage:boolean;refresh:()=>Promise<void>;back:()=>void;
+export function Ceremonies({events,canManage,refresh,back,fromForms=false}:{
+  events:Ceremony[];canManage:boolean;refresh:()=>Promise<void>;back:()=>void;fromForms?:boolean;
 }){
   const [editor,setEditor]=useState<Ceremony|"new">();
   const [notice,setNotice]=useState("");
@@ -39,7 +39,8 @@ export function Ceremonies({events,canManage,refresh,back}:{
 
   return <>
     <header className="grid gap-2">
-      <Button variant="link" className="w-fit justify-start px-0" onClick={back}><IconArrowLeft aria-hidden/> Présentation des enfants</Button>
+      {fromForms?<Link href="/formulaires/" className="back"><IconArrowLeft className="size-4" aria-hidden/> Retour aux formulaires</Link>:
+        <Button variant="link" className="w-fit justify-start px-0" onClick={back}><IconArrowLeft aria-hidden/> Présentation des enfants</Button>}
       <div className="page-heading">
         <h1>Cérémonies</h1>
         <CeremonyCreateButton canManage={canManage} open={()=>{setNotice("");setEditor("new");}}/>

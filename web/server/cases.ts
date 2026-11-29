@@ -3,6 +3,7 @@ import type {Database} from "./d1.ts";
 import {z} from "zod";
 import {ageAt,canEditCase,childOptions,clean,dateFr,decisions,id as idSchema,isoDay,kindSchema,optionalDay,readAnswers,required,stages,tasks,today} from "../lib/domain.ts";
 import type {CaseDetail,Ceremony,DossierRow,InterviewNote,Member,Person} from "../lib/types.ts";
+import {acceptsApplications,intakeField} from "../lib/intake.ts";
 import {all,change,conflict,execute,forbidden,formatConfirmation,invalid,log,missing,select,settings} from "./lib.ts";
 
 type StoredCase=Omit<CaseDetail,"answers"|"editable"|"canCheckDay"|"pastoral"|"note"|"notes"|"followers"|"checked"|"history"|"speakers">
@@ -52,8 +53,8 @@ export async function intake(db:Database,kind:unknown){
   const selected=kindSchema.parse(kind);
   const config=await settings(db);
   const ceremonies=selected==="enfants"?await all<Ceremony>(db,"SELECT id,day,place FROM ceremony WHERE open=1 AND day>=? ORDER BY day",today()):[];
-  const recipient=selected==="enfants"?config?.child_intake:config?.[`${selected}_intake`];
-  return {active:!!recipient&&(selected!=="enfants"||ceremonies.length>0),ceremonies,recipient};
+  const recipient=config?.[intakeField[selected]];
+  return {active:acceptsApplications(selected,recipient,ceremonies.length>0),ceremonies,recipient};
 }
 export async function apply(db:Database, kind:unknown, values:Record<string,unknown>, member?:Member) {
   const selected=kindSchema.parse(kind);

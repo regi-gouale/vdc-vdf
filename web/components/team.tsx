@@ -5,7 +5,6 @@ import {IconCake,IconCamera,IconChevronRight,IconInbox,IconLock,IconShieldCheck,
 import {addMonths,format,getDaysInMonth,isValid,parse} from "date-fns";
 import {fr} from "date-fns/locale/fr";
 import {api} from "@/lib/api";
-import {today} from "@/lib/domain";
 import {cn} from "@/lib/utils";
 import type {Member} from "@/lib/types";
 import {DataForm,Field,FormSelect,text} from "./forms";
@@ -140,10 +139,7 @@ export function TeamSettings({data,member,refresh}:{data:TeamData;member:Member;
   const birthday=birthdayText(member.birth_day,member.birth_month);
   const deputy=data.people.find(person=>person.deputy);
   const pastoralCount=data.people.filter(person=>person.pastoral&&!person.director).length;
-  const currentDay=today();
-  const openCeremony=data.ceremonies.some(event=>event.open&&event.day>=currentDay);
-  const openForms=[data.config?.fiances_intake,data.config?.regularisation_intake,
-    openCeremony&&data.config?.child_intake].filter(Boolean).length;
+  const openForms=Object.values(data.intake).filter(Boolean).length;
   const row=(key:SettingsPanel,title:string,icon:ReactNode,value?:string)=><SettingsRow
     title={title} icon={icon} value={value} open={()=>open(key)} feedback={saved?.panel===key?saved.message:undefined}/>;
 
