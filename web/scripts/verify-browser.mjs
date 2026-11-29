@@ -395,8 +395,23 @@ export async function verifyBrowser(base,password) {
     assert.equal(await baptismDuration.getByRole("spinbutton",{name:"Nombre"}).inputValue(),"2");
     await mobile.goto(base+"/equipe/");
     await mobile.getByRole("button",{name:"Ma photo",exact:true}).waitFor();
-    assert.deepEqual(await mobile.locator(".birthday-list li span").allTextContents(),["Leslie","Ruth"]);
-    await checkActionRows(mobile,1);
+    const teamSections=mobile.getByRole("navigation",{name:"Sections de l’équipe"});
+    const groupLink=name=>teamSections.getByRole("link",{name,exact:true});
+    await audit(mobile,"26-equipe-mobile");
+    await groupLink("Anniversaires").tap();
+    await mobile.waitForURL(url=>url.hash==="#anniversaires");
+    const upcomingBirthdays=mobile.getByRole("region",{name:"Anniversaires",exact:true});
+    assert.deepEqual(await upcomingBirthdays.locator(".birthday-list li > span").allTextContents(),["Leslie","Ruth"]);
+    await groupLink("Membres").tap();
+    await mobile.waitForURL(url=>url.hash==="#membres");
+    const teamRoster=mobile.getByRole("region",{name:"Membres",exact:true});
+    const memberSearch=teamRoster.getByRole("searchbox",{name:"Rechercher un membre"});
+    await memberSearch.fill("evenements");
+    await teamRoster.getByText("Événements",{exact:true}).waitFor();
+    assert.equal(await teamRoster.getByRole("listitem").count(),1);
+    await memberSearch.fill("personne introuvable");
+    await teamRoster.getByText("Aucun membre ne correspond à cette recherche.").waitFor();
+    await memberSearch.clear();
     await mobile.getByRole("button",{name:"Ma photo",exact:true}).tap();
     const photoDialog=mobile.getByRole("dialog",{name:"Ma photo"});
     await checkCenteredDialog(mobile,photoDialog);
@@ -415,12 +430,13 @@ export async function verifyBrowser(base,password) {
     await photoDialog.getByRole("button",{name:"Enregistrer la photo"}).tap();
     await photoDialog.waitFor({state:"hidden"});
     await mobile.getByText("Photo de profil enregistrée.",{exact:true}).waitFor();
-    const savedPhoto=mobile.locator('li img[src^="/api/vdc/equipe/photo/3?"]');
+    const photoByMember='li img[src^="/api/vdc/equipe/photo/3?"]';
+    const savedPhoto=teamRoster.locator(photoByMember);
     await savedPhoto.waitFor();
     const photoUrl=await savedPhoto.getAttribute("src");
     assert.equal((await fetch(base+photoUrl)).status,401);
     await desktop.reload();
-    await desktop.locator('li img[src^="/api/vdc/equipe/photo/3?"]').waitFor();
+    await desktop.getByRole("region",{name:"Membres",exact:true}).locator(photoByMember).waitFor();
     const response=await desktop.request.get(base+photoUrl);
     assert.equal(response.headers()["content-type"],"image/jpeg");
     assert.match(response.headers()["cache-control"],/no-store/);
@@ -437,6 +453,42 @@ export async function verifyBrowser(base,password) {
     await photoDialog.getByRole("button",{name:"Enregistrer la photo"}).tap();
     await savedPhoto.waitFor();
     assert.notEqual(await savedPhoto.getAttribute("src"),photoUrl);
+
+    await mobile.setViewportSize({width:844,height:390});
+    await groupLink("Organigramme").tap();
+    const organization=mobile.getByRole("region",{name:"Organigramme",exact:true});
+    const editOrganization=organization.getByRole("button",{name:"Modifier l’organigramme",exact:true});
+    assert.equal(await editOrganization.evaluate(button=>getComputedStyle(button).minHeight),"44px");
+    await editOrganization.tap();
+    const editor=mobile.getByRole("dialog",{name:"Modifier l’organigramme",exact:true});
+    const closeOrganization=editor.getByRole("button",{name:"Fermer",exact:true});
+    assert.equal(await closeOrganization.evaluate(button=>getComputedStyle(button).minWidth),"44px");
+    const findMember=editor.getByRole("searchbox",{name:"Rechercher un membre"});
+    await findMember.fill("evenements");
+    const candidate=editor.getByRole("button",{name:/^Événements/});
+    await candidate.tap();
+    const returnToMembers=editor.getByRole("button",{name:"Retour aux membres",exact:true});
+    await returnToMembers.waitFor();
+    assert.deepEqual(await returnToMembers.evaluate(button=>({
+      focused:document.activeElement===button,
+      scroll:button.closest('[data-slot="dialog-body"]').scrollTop,
+    })),{focused:true,scroll:0});
+    const coupleRole=editor.getByRole("combobox",{name:"Vie de couple",exact:true});
+    await coupleRole.tap();
+    await mobile.getByRole("listbox",{name:"Vie de couple",exact:true}).getByRole("option",{name:"Membre",exact:true}).tap();
+    await mobile.locator('[data-slot="select-content"]:visible').waitFor({state:"hidden"});
+    await returnToMembers.tap();
+    await candidate.waitFor();
+    assert.equal(await candidate.evaluate(button=>document.activeElement===button),true);
+    assert.equal(await findMember.inputValue(),"evenements");
+    await candidate.tap();
+    await coupleRole.getByText("Membre",{exact:true}).waitFor();
+    await audit(mobile,"27-equipe-affectations-paysage");
+    await editor.getByRole("button",{name:"Enregistrer les affectations",exact:true}).tap();
+    await mobile.getByRole("status").filter({hasText:"Affectations enregistrées."}).waitFor();
+    const afterAssignment=(await (await mobile.request.get(base+"/api/vdc/espace")).json()).team.assignments;
+    assert.equal(afterAssignment.find(row=>row.member_id===4&&row.pole==="Vie de couple")?.role,"Membre");
+    await mobile.setViewportSize({width:320,height:740});
 
     await mobile.goto(base+"/couples/");
     await mobile.getByRole("link",{name:"Familles",exact:true}).click();
@@ -797,6 +849,15 @@ export async function verifyBrowser(base,password) {
     const birthdaySetting=collaborator.getByRole("button",{name:/^Mon anniversaire/});
     await birthdaySetting.click();
     const birthdayDialog=collaborator.getByRole("dialog",{name:"Mon anniversaire",exact:true});
+    await birthdayDialog.getByRole("combobox",{name:"Mois",exact:true}).click();
+    await collaborator.getByRole("listbox",{name:"Mois",exact:true}).getByRole("option",{name:"février",exact:true}).click();
+    await collaborator.locator('[data-slot="select-content"]:visible').waitFor({state:"hidden"});
+    await birthdayDialog.getByRole("combobox",{name:"Jour",exact:true}).click();
+    const days=collaborator.getByRole("listbox",{name:"Jour",exact:true});
+    await days.getByRole("option",{name:"29",exact:true}).waitFor({state:"attached"});
+    assert.equal(await days.getByRole("option",{name:/^3[01]$/}).count(),0);
+    await collaborator.keyboard.press("Escape");
+    await collaborator.locator('[data-slot="select-content"]:visible').waitFor({state:"hidden"});
     for(const [label,value] of [["Jour","5"],["Mois","mars"]]){
       await birthdayDialog.getByRole("combobox",{name:label,exact:true}).click();
       await collaborator.getByRole("listbox",{name:label,exact:true}).getByRole("option",{name:value,exact:true}).click();

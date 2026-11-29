@@ -164,8 +164,7 @@
   .day-page { @apply mx-auto grid w-full min-w-0 max-w-2xl gap-6; }
   .field-tabs { @apply sticky z-3; top: var(--safe-top); }
   .stack { @apply grid min-w-0 gap-4; }
-  .form-grid, .organization > div { @apply grid grid-cols-2 items-start gap-3; }
-  .organization > div { @apply border-b py-3 last:border-b-0; }
+  .form-grid { @apply grid grid-cols-2 items-start gap-3; }
   .birthday-list { @apply divide-y; }
   .birthday { @apply flex flex-wrap justify-between gap-x-4 gap-y-1 py-2.5 first:pt-0 last:pb-0; }
   [data-slot=input], [data-slot=select-trigger], [data-slot=textarea] { @apply min-h-10 text-base; }
@@ -196,6 +195,10 @@
 }
 @media (max-width: 359px) {
   .actions > :is(a, button)[class~="group/button"] { padding-inline: .5rem; }
+}
+@media (pointer: coarse) {
+  [data-page=team] [data-slot=button], [data-slot=dialog-close] { min-height: 2.75rem; }
+  [data-slot=dialog-close] { min-width: 2.75rem; }
 }
 @media (max-height: 480px) {
   [data-slot=sidebar][data-mobile=true] { overflow-y: auto; }

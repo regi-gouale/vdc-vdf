@@ -1,20 +1,23 @@
 "use client";
 import {useId,useState,type ReactNode} from "react";
 import {parseAsStringEnum,useQueryState} from "nuqs";
-import {IconArrowLeft,IconCake,IconCamera,IconChevronRight,IconInbox,IconLock,IconShieldCheck,IconSitemap,IconUser,IconUserPlus} from "@tabler/icons-react";
-import {addMonths,format,isValid,parse} from "date-fns";
+import {IconCake,IconCamera,IconChevronRight,IconInbox,IconLock,IconShieldCheck,IconSitemap,IconUser,IconUserPlus} from "@tabler/icons-react";
+import {addMonths,format,getDaysInMonth,isValid,parse} from "date-fns";
 import {fr} from "date-fns/locale/fr";
 import {api} from "@/lib/api";
-import {poles,roles,today} from "@/lib/domain";
+import {today} from "@/lib/domain";
+import {cn} from "@/lib/utils";
 import type {Member} from "@/lib/types";
 import {DataForm,Field,FormSelect,text} from "./forms";
 import {Checkbox} from "./ui/checkbox";
-import {Button} from "./ui/button";
+import {Button,buttonVariants} from "./ui/button";
 import {Card} from "./ui/card";
 import {EditorDialog} from "./editor-dialog";
 import {CollaboratorAccountDialog,PasswordChangeDialog,ProfileNameDialog,TeamPermissionsDialog,teamAccountLabel} from "./account-settings";
 import {MemberAvatar} from "./member-avatar";
 import {ProfilePhotoEditor} from "./profile-photo-editor";
+import {TeamOrganization,OrganizationEditor} from "./team-organization";
+import {TeamRoster} from "./team-roster";
 import {BirthdayList,type TeamData} from "./workspace";
 
 const administrationPanels=["delegation","reception"] as const;
@@ -27,8 +30,8 @@ const dayOptions=[emptyDateOption,...Array.from({length:31},(_,i)=>({value:Strin
 const monthOptions=[emptyDateOption,...Array.from({length:12},(_,i)=>({
   value:String(i+1),label:format(addMonths(birthdayReference,i),"LLLL",{locale:fr}),
 }))];
-const roleOptions=[{value:"",label:"Aucune affectation"},...roles.map(role=>({value:role,label:role}))];
 const closedIntake={value:"",label:"Inscriptions fermées"};
+const teamSections=[["organigramme","Organigramme"],["anniversaires","Anniversaires"],["membres","Membres"]] as const;
 
 function birthdayText(day:number|null,month:number|null){
   if(!day||!month)return "";
@@ -41,13 +44,19 @@ function BirthdayEditor({member,saved}:{member:Member;saved:()=>Promise<void>}){
   const [month,setMonth]=useState(member.birth_month);
   const [share,setShare]=useState(!!member.show_birthday);
   const birthday=birthdayText(day,month);
+  const monthDays=month?getDaysInMonth(addMonths(birthdayReference,month-1)):31;
   return <DataForm label="Enregistrer l’anniversaire" onSubmit={async()=>{
     await api("/equipe/anniversaire",{day,month,share});
     await saved();
   }}>
     <div className="form-grid">
-      <Field label="Jour"><FormSelect value={String(day??"")} onValueChange={value=>setDay(Number(value)||null)} options={dayOptions}/></Field>
-      <Field label="Mois"><FormSelect value={String(month??"")} onValueChange={value=>setMonth(Number(value)||null)} options={monthOptions}/></Field>
+      <Field label="Mois"><FormSelect name="month" value={String(month??"")} required={!!day||share} onValueChange={value=>{
+        const next=Number(value)||null;
+        setMonth(next);
+        if(next&&day&&day>getDaysInMonth(addMonths(birthdayReference,next-1)))setDay(null);
+      }} options={monthOptions}/></Field>
+      <Field label="Jour"><FormSelect name="day" value={String(day??"")} required={!!month||share}
+        onValueChange={value=>setDay(Number(value)||null)} options={dayOptions.slice(0,monthDays+1)}/></Field>
     </div>
     <label className="radio-line"><Checkbox checked={share} onCheckedChange={setShare}/>Partager le jour et le mois avec l’équipe</label>
     {share&&birthday&&<p className="notice"><strong>Aperçu pour l’équipe</strong><br/>{member.name} · {birthday}</p>}
@@ -56,61 +65,64 @@ function BirthdayEditor({member,saved}:{member:Member;saved:()=>Promise<void>}){
 
 export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:()=>Promise<void>}){
   const [panel,setPanel]=useQueryState("ouvrir",parseAsStringEnum<Panel>(["anniversaire","organigramme","photo",...administrationPanels]));
-  const [target,setTarget]=useState<number>();
   const [message,setMessage]=useState("");
-  const set=(value:Panel)=>{setTarget(undefined);setMessage("");void setPanel(value);};
-  const current=data.people.find(p=>p.id===target);
+  const set=(value:Panel)=>{setMessage("");void setPanel(value);};
   const profile=data.people.find(p=>p.id===member.id);
+  const people=[...data.people].sort((a,b)=>a.name.localeCompare(b.name,"fr"));
   const finish=async(status:string)=>{
     await refresh().catch(()=>{status+=" Actualisez la page pour voir vos changements.";});
     await setPanel(null);
     setMessage(status);
   };
   const visible=panel==="photo"&&profile||panel==="anniversaire"||panel==="organigramme"&&data.manage;
-  const heading=panel==="photo"?"Ma photo":panel==="anniversaire"?"Mon anniversaire":current?.name??"Modifier l’organigramme";
-  return <>
-    <header className="page-heading"><div><h1>Équipe</h1></div><div className="actions">
-      <Button variant="outline" onClick={()=>set("photo")}><IconCamera aria-hidden/> Ma photo</Button>
-      <Button variant="outline" onClick={()=>set("anniversaire")}>Mon anniversaire</Button>
-    </div></header>
+  const heading=panel==="photo"?"Ma photo":panel==="anniversaire"?"Mon anniversaire":"Modifier l’organigramme";
+  return <div data-page="team" className="grid min-w-0 gap-5 sm:gap-6">
+    <h1>Équipe</h1>
+    <nav aria-label="Sections de l’équipe" className="sticky top-(--safe-top) z-10 w-full rounded-xl border border-border bg-background p-1 sm:w-fit lg:static">
+      <div className="grid grid-cols-[1.15fr_1.05fr_0.8fr] gap-0.5 sm:flex">
+        {teamSections.map(([id,label])=><a key={id} href={"#"+id} className={cn(buttonVariants({variant:"ghost"}),
+          "h-11 min-w-0 rounded-lg px-1 text-[13px] focus-visible:ring-inset sm:px-3 sm:text-sm")}>{label}</a>)}
+      </div>
+    </nav>
     <div role="status" className={message?undefined:"sr-only"}>{message&&<p className="notice">{message}</p>}</div>
-    <div className="split-grid"><Card className="panel">
-      <div className="heading items-center"><h2>Organigramme</h2>{data.manage&&<Button variant="outline" onClick={()=>set("organigramme")}>Modifier l’organigramme</Button>}</div>
-      <dl className="form-grid rounded-xl bg-muted p-3 sm:p-4">
-        <div><dt className="footnote">Responsable</dt><dd className="font-medium">{data.people.find(p=>p.director)?.name||"À pourvoir"}</dd></div>
-        <div><dt className="footnote">Adjoint</dt><dd className="font-medium">{data.people.find(p=>p.deputy)?.name||"À pourvoir"}</dd></div>
-      </dl>
-      <div className="organization">{poles.map(pole=>{
-        const assigned=data.assignments.filter(row=>row.pole===pole);
-        return <div key={pole}><h3>{pole}</h3><ul className="plain">{assigned.length?assigned.map(row=><li key={row.member_id}><strong>{row.name}</strong> <small>{row.role}</small></li>):<li>{pole==="Événements"?"Coordination tournante":"À pourvoir"}</li>}</ul></div>;
-      })}</div></Card>
-    <div className="stack content-start">
-      <Card className="panel"><h2>Prochains anniversaires</h2><BirthdayList birthdays={data.birthdays}/></Card>
-      <Card className="panel"><h2>Membres de l’équipe</h2>
-        <ul className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
-          {data.people.map(person=><li key={person.id} className="flex min-w-0 items-center gap-2">
-            <MemberAvatar person={person}/><span className="text-sm wrap-anywhere">{person.name}</span>
-          </li>)}
-        </ul>
-      </Card>
-    </div></div>
+    <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+      <TeamSection id="organigramme" title="Organigramme" action={data.manage&&
+        <Button variant="outline" aria-label="Modifier l’organigramme" onClick={()=>set("organigramme")}>Modifier</Button>}>
+        <TeamOrganization people={people} assignments={data.assignments}/>
+      </TeamSection>
+      <div className="grid min-w-0 gap-6">
+        <TeamSection id="anniversaires" title="Anniversaires" action={
+          <Button variant="outline" onClick={()=>set("anniversaire")}>Mon anniversaire</Button>}>
+          <div className="grid gap-3 p-4">
+            {!!data.birthdays.length&&<p className="footnote">Aujourd’hui et les 29 prochains jours</p>}
+            <BirthdayList birthdays={data.birthdays} highlightToday/>
+          </div>
+        </TeamSection>
+        <TeamSection id="membres" title="Membres" action={
+          <Button variant="outline" onClick={()=>set("photo")}><IconCamera aria-hidden/> Ma photo</Button>}>
+          <div className="p-4"><TeamRoster people={people} assignments={data.assignments}/></div>
+        </TeamSection>
+      </div>
+    </div>
     {panel&&visible&&<EditorDialog title={heading} description={panel==="photo"||panel==="anniversaire"?member.name:"Équipe"} close={()=>void setPanel(null)}>
       {panel==="photo"&&profile&&<ProfilePhotoEditor person={profile} saved={finish}/>}
       {panel==="anniversaire"&&<BirthdayEditor member={member} saved={()=>finish("Anniversaire enregistré.")}/>}
-      {panel==="organigramme"&&(current?<DataForm key={current.id} label="Enregistrer les affectations" onSubmit={async form=>{
-        await api("/equipe/organigramme",{target:current.id,assignments:poles.flatMap((pole,i)=>text(form,"pole"+i)?[{pole,role:text(form,"pole"+i)}]:[])});
-        await finish("Affectations enregistrées.");
-      }}>
-        <Button type="button" variant="link" className="w-fit px-0" onClick={()=>setTarget(undefined)}><IconArrowLeft aria-hidden/> Retour aux membres</Button>
-        <h3>Affectations dans l’équipe</h3>{poles.map((pole,i)=><Field key={pole} label={pole}><FormSelect name={"pole"+i} defaultValue={data.assignments.find(row=>row.member_id===current.id&&row.pole===pole)?.role??""} options={roleOptions}/></Field>)}</DataForm>:
-        <ul className="history">{data.people.map(person=><li key={person.id}>
-          <div className="flex items-center justify-between gap-3"><span className="min-w-0 wrap-anywhere">{person.name}</span>
-            <Button variant="outline" aria-label={`Choisir ${person.name}`} onClick={()=>setTarget(person.id)}>Choisir</Button></div>
-        </li>)}</ul>)}
+      {panel==="organigramme"&&<OrganizationEditor people={people} assignments={data.assignments}
+        saved={()=>finish("Affectations enregistrées.")}/>}
     </EditorDialog>}
     {!!member.director&&(panel==="delegation"||panel==="reception")&&
       <AdministrationDialog panel={panel} data={data} save={()=>finish("Paramètres enregistrés.")} close={()=>void setPanel(null)}/>}
-  </>;
+  </div>;
+}
+
+function TeamSection({id,title,action,children}:{id:string;title:string;action:ReactNode;children:ReactNode}){
+  return <section id={id} aria-labelledby={id+"-title"} tabIndex={-1} className="grid min-w-0 scroll-mt-18 gap-2.5">
+    <div className="heading min-h-9 items-center gap-2">
+      <h2 id={id+"-title"}>{title}</h2>
+      {action}
+    </div>
+    <Card className="gap-0 rounded-2xl border border-border p-0 shadow-none ring-0">{children}</Card>
+  </section>;
 }
 
 export function TeamSettings({data,member,refresh}:{data:TeamData;member:Member;refresh:()=>Promise<void>}){

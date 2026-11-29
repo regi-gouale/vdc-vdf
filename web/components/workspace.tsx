@@ -221,9 +221,16 @@ function Home({cases,team,allCases,register}:{cases:DossierRow[];team:TeamData;a
       <Card className="panel"><h2 className="flex items-center gap-2"><IconCake size={18} aria-hidden/> Anniversaires de l’équipe</h2><BirthdayList birthdays={team.birthdays}/></Card>
     </div></>;
 }
-export function BirthdayList({birthdays}:{birthdays:Birthday[]}){
+export function BirthdayList({birthdays,highlightToday=false}:{birthdays:Birthday[];highlightToday?:boolean}){
+  const currentDay=highlightToday?today():null;
   return birthdays.length?<ul className="birthday-list">{birthdays.map(birthday=>
-    <li className="birthday" key={birthday.name+birthday.date}><span className="font-medium">{birthday.name}</span><time className="footnote" dateTime={birthday.date}>{dateFr(birthday.date,"d MMMM")}</time></li>)}</ul>:
+    <li className="birthday" key={birthday.name+birthday.date}>
+      <span className="min-w-0 font-medium wrap-anywhere">{birthday.name}</span>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+        <time className="footnote whitespace-nowrap" dateTime={birthday.date}>{dateFr(birthday.date,"d MMMM")}</time>
+        {birthday.date===currentDay&&<Badge variant="secondary">Aujourd’hui</Badge>}
+      </div>
+    </li>)}</ul>:
     <p className="footnote">Aucun anniversaire dans les 30 prochains jours.</p>;
 }
 function Formations({cases,allCases,register}:{cases:DossierRow[];allCases:boolean;register:(kind:Kind)=>void}){
