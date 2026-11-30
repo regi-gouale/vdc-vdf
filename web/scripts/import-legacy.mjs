@@ -5,7 +5,7 @@ import {databaseTarget,executeSql,insert} from "./database.mjs";
 const args=process.argv.slice(2);
 const index=args.indexOf("--from");
 const source=index>=0?args[index+1]:undefined;
-if(!source||!existsSync(source))throw Error("Indiquez --from suivi du fichier SQLite Flask.");
+if(!source||!existsSync(source))throw Error("Indiquez --from suivi du fichier SQLite à importer.");
 const target=databaseTarget(args);
 const db=new DatabaseSync(source,{readOnly:true});
 db.exec("BEGIN");

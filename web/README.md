@@ -19,13 +19,13 @@ npm run test:local
 
 La recette démarre le serveur de production Next.js avec une base D1 locale isolée et des données fictives. Elle exerce la connexion, les droits de consultation et d’édition, les notes privées, les deux actes enregistrés par Ruth, la liste du jour J, la délégation de Leslie et une inscription enfant. `test:local` ajoute la vérification des écrans avec axe, les paliers de 10, 20 et 30 clients locaux et une restauration de contrôle dans une deuxième D1 locale.
 
-Pour lancer un aperçu interactif, créer `.dev.vars` avec `BETTER_AUTH_URL=http://127.0.0.1:4174` et un secret local `BETTER_AUTH_SECRET` d’au moins 32 caractères. Exécuter `npm run db:local`, préparer les comptes, puis lancer `npm run build` et `npm run preview`. Pour travailler avec rechargement automatique, utiliser `npm run dev`. Ouvrir [la version Next.js](http://127.0.0.1:4174/). La démonstration reprend les quatre comptes fictifs décrits dans [l’archive du prototype](../docs/flask-archive.md).
+Pour lancer un aperçu interactif, créer `.dev.vars` avec `BETTER_AUTH_URL=http://127.0.0.1:4174` et un secret local `BETTER_AUTH_SECRET` d’au moins 32 caractères. Exécuter `npm run db:local`, préparer les comptes avec `npm run account` selon la procédure ci-dessous, puis lancer `npm run build` et `npm run preview`. Pour travailler avec rechargement automatique, utiliser `npm run dev`. Ouvrir [la version Next.js](http://127.0.0.1:4174/).
 
-## Transférer une instance Flask
+## Importer une ancienne base SQLite
 
-1. Sauvegarder le fichier SQLite Flask et créer une D1 dédiée. Appliquer les migrations sur la destination.
-2. Depuis `web/`, exécuter une seule fois `npm run db:import -- --from /chemin/base-flask.sqlite3 --local` sur la base D1 locale vide. Pour la mise en ligne, utiliser `--remote` et la configuration de production dédiée. Les dossiers conservent leurs identifiants, référents, affectations, notes, décisions, listes et historique.
-3. Créer les identifiants Better Auth pour chaque membre avec le même e-mail. Saisir le mot de passe dans l’environnement du terminal sous `VDC_ACCOUNT_PASSWORD`, puis lancer `npm run account -- --local --email adresse@example.test --nom "Nom du membre"`. Pour une base sans import, utiliser `--responsable` pour Leslie et `--decisions-pastorales` pour Ruth. Les profils importés gardent leurs rôles. Les mots de passe et sessions Flask sont remplacés par de nouveaux identifiants Better Auth.
+1. Sauvegarder le fichier SQLite de l’ancienne application et créer une D1 dédiée. Appliquer les migrations sur la destination.
+2. Depuis `web/`, exécuter une seule fois `npm run db:import -- --from /chemin/vdc.sqlite3 --local` sur la base D1 locale vide. Pour la mise en ligne, utiliser `--remote` et la configuration de production dédiée. Les dossiers conservent leurs identifiants, référents, affectations, notes, décisions, listes et historique.
+3. Créer les identifiants Better Auth pour chaque membre avec le même e-mail. Saisir le mot de passe dans l’environnement du terminal sous `VDC_ACCOUNT_PASSWORD`, puis lancer `npm run account -- --local --email adresse@example.test --nom "Nom du membre"`. Pour une base sans import, utiliser `--responsable` pour Leslie et `--decisions-pastorales` pour Ruth. Les profils importés gardent leurs rôles. Chaque membre utilise le mot de passe défini pour son compte Better Auth.
 4. Vérifier sur la destination les comptes, le nombre de dossiers et d’affectations, la capacité à ouvrir une note privée avec le compte référent et les trois formulaires avant de communiquer les liens.
 
 ## Gérer les accès de l’équipe
@@ -52,3 +52,5 @@ Vercel exécute Next.js, y compris Better Auth et les traitements métier. Le se
 Après la première livraison, activer `VDC_MONITOR_ENABLED=true` dans les variables du dépôt GitHub pour le contrôle toutes les quinze minutes.
 
 Les liens publics sur le domaine de production seront `/inscriptions/fiances/`, `/inscriptions/regularisation/` et `/inscriptions/enfants/`. La page enfants propose les cérémonies ouvertes et à venir.
+
+Les questionnaires d’origine restent disponibles. [Google Forms EP1MR](https://forms.gle/cCnt45N8aV38QLaC7) · [Google Forms EP1MT](https://forms.gle/8sBQaN7924pbwrUN7)
