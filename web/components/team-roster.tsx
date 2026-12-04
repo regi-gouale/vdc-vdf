@@ -12,7 +12,7 @@ import type {TeamData} from "./workspace";
 export function TeamRoster({people,assignments=[],choose}:{
   people:TeamPerson[];
   assignments?:TeamData["assignments"];
-  choose?:(id:number,trigger:HTMLButtonElement)=>void;
+  choose:(id:number,trigger:HTMLButtonElement)=>void;
 }){
   const [search,setSearch]=useState("");
   const query=foldName(search);
@@ -37,10 +37,10 @@ export function TeamRoster({people,assignments=[],choose}:{
           </span>
         </>;
         return <li key={person.id} className="min-w-0">
-          {choose?<Button type="button" variant="ghost" onClick={event=>choose(person.id,event.currentTarget)}
+          <Button type="button" variant="ghost" onClick={event=>choose(person.id,event.currentTarget)}
             className="h-auto min-h-12 w-full justify-start gap-3 rounded-lg px-2 py-2.5">
             {identity}<IconChevronRight aria-hidden className="text-muted-foreground"/>
-          </Button>:<div className="flex min-w-0 items-center gap-3 py-2.5">{identity}</div>}
+          </Button>
         </li>;
       })}
     </ul>:<p role="status" className="footnote">{query?"Aucun membre trouvé.":"Aucun membre dans l’équipe."}</p>}

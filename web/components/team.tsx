@@ -1,5 +1,5 @@
 "use client";
-import {useId,useState,type ReactNode} from "react";
+import {useId,useRef,useState,type ReactNode} from "react";
 import {parseAsStringEnum,useQueryState} from "nuqs";
 import {IconCake,IconCamera,IconChevronRight,IconInbox,IconLock,IconShieldCheck,IconSitemap,IconUser,IconUserPlus} from "@tabler/icons-react";
 import {addMonths,format,getDaysInMonth,isValid,parse} from "date-fns";
@@ -15,7 +15,7 @@ import {EditorDialog} from "./editor-dialog";
 import {CollaboratorAccountDialog,InviteMemberDialog,PasswordChangeDialog,ProfileNameDialog,TeamPermissionsDialog,teamAccountLabel} from "./account-settings";
 import {MemberAvatar} from "./member-avatar";
 import {ProfilePhotoEditor} from "./profile-photo-editor";
-import {TeamOrganization,OrganizationEditor} from "./team-organization";
+import {MemberDetails,TeamOrganization,OrganizationEditor} from "./team-organization";
 import {TeamRoster} from "./team-roster";
 import {BirthdayList,type TeamData} from "./workspace";
 
@@ -65,6 +65,13 @@ function BirthdayEditor({member,saved}:{member:Member;saved:()=>Promise<void>}){
 export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:()=>Promise<void>}){
   const [panel,setPanel]=useQueryState("ouvrir",parseAsStringEnum<Panel>(["anniversaire","organigramme","photo","inviter",...administrationPanels]));
   const [view,setView]=useQueryState("vue",parseAsStringEnum([...teamViews]).withDefault("membres"));
+  const [selectedMember,setSelectedMember]=useState<number>();
+  const memberTrigger=useRef<HTMLButtonElement>(null);
+  const closeMember=()=>{
+    setSelectedMember(undefined);
+    requestAnimationFrame(()=>memberTrigger.current?.focus());
+  };
+  const selectedPerson=data.people.find(person=>person.id===selectedMember);
   const [message,setMessage]=useState("");
   const set=(value:Panel)=>{setMessage("");void setPanel(value);};
   const profile=data.people.find(p=>p.id===member.id);
@@ -93,7 +100,11 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
             <p className="text-sm text-muted-foreground">{people.length} {people.length===1?"membre":"membres"}</p>
             <Button variant="ghost" className="min-h-11 px-2" onClick={()=>set("photo")}><IconCamera aria-hidden/> Ma photo</Button>
           </div>
-          <TeamRoster people={people}/>
+          <TeamRoster people={people} choose={(id,button)=>{
+            memberTrigger.current=button;
+            setMessage("");
+            setSelectedMember(id);
+          }}/>
         </TabsContent>
         <TabsContent value="organigramme" className="space-y-3">
           {data.manage&&<Button variant="outline" className="min-h-11" onClick={()=>set("organigramme")}>Modifier l’organigramme</Button>}
@@ -107,6 +118,10 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
         <Button variant="ghost" className="min-h-11 w-fit px-2" onClick={()=>set("anniversaire")}><IconCake aria-hidden/> Modifier mon anniversaire</Button>
       </aside>
     </div>
+    {selectedPerson&&<EditorDialog title={selectedPerson.name} description="Fiche membre" close={closeMember}>
+      <MemberDetails person={selectedPerson} assignments={data.assignments} canManage={data.manage}
+        saved={async()=>{await finish("Affectations enregistrées.");closeMember();}}/>
+    </EditorDialog>}
     {panel&&visible&&<EditorDialog title={heading} description={panel==="photo"||panel==="anniversaire"?member.name:"Équipe"} close={()=>void setPanel(null)}>
       {panel==="photo"&&profile&&<ProfilePhotoEditor person={profile} saved={finish}/>}
       {panel==="anniversaire"&&<BirthdayEditor member={member} saved={()=>finish("Anniversaire enregistré.")}/>}

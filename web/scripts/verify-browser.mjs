@@ -436,6 +436,15 @@ export async function verifyBrowser(base,password,readInvitation) {
     await desktop.reload();
     await desktop.getByRole("tabpanel",{name:"Membres",exact:true}).locator(photoByMember).waitFor();
     await audit(desktop,"26-equipe-bureau");
+    const leslieRow=desktop.getByRole("tabpanel",{name:"Membres"}).getByRole("button",{name:/^Leslie/});
+    await leslieRow.click();
+    const readOnlyProfile=desktop.getByRole("dialog",{name:"Leslie",exact:true});
+    await readOnlyProfile.getByText("Responsable",{exact:true}).waitFor();
+    assert.equal(await readOnlyProfile.getByText("member1@example.test",{exact:true}).count(),0);
+    assert.equal(await readOnlyProfile.getByRole("combobox").count(),0);
+    await readOnlyProfile.getByRole("button",{name:"Fermer",exact:true}).click();
+    await readOnlyProfile.waitFor({state:"hidden"});
+    assert.equal(await leslieRow.evaluate(button=>button===document.activeElement),true);
     const fonts=await desktop.evaluate(()=>{
       const html=document.documentElement;
       html.style.setProperty("--font-inter","initial");
@@ -966,6 +975,19 @@ export async function verifyBrowser(base,password,readInvitation) {
     await audit(admin,"26-equipe-responsable-bureau");
     await admin.setViewportSize({width:320,height:740});
     await audit(admin,"26-equipe-responsable-mobile");
+    const administratorRoster=admin.getByRole("tabpanel",{name:"Membres"});
+    const eventMember=administratorRoster.getByRole("button",{name:/^Événements/});
+    await eventMember.click();
+    const memberProfile=admin.getByRole("dialog",{name:"Événements",exact:true});
+    await memberProfile.getByText("member4@example.test",{exact:true}).waitFor();
+    await memberProfile.getByRole("combobox",{name:"Vie de couple",exact:true}).click();
+    await admin.getByRole("option",{name:"Membre",exact:true}).click();
+    await memberProfile.getByRole("button",{name:"Enregistrer les affectations"}).click();
+    await memberProfile.waitFor({state:"hidden"});
+    await admin.getByText("Affectations enregistrées.",{exact:true}).waitFor();
+    const updatedTeam=(await (await admin.request.get(base+"/api/vdc/espace")).json()).team;
+    assert.ok(updatedTeam.assignments.some(row=>row.member_id===4&&row.pole==="Vie de couple"&&row.role==="Membre"));
+    assert.equal(await eventMember.evaluate(button=>button===document.activeElement),true);
     const adminTabs=admin.getByRole("tablist",{name:"Vue de l’équipe"});
     const roleTab=adminTabs.getByRole("tab",{name:"Organigramme"});
     await adminTabs.getByRole("tab",{name:"Membres"}).focus();
