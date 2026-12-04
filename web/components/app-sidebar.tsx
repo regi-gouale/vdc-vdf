@@ -77,7 +77,9 @@ export function AppSidebar({page, person, logout, access}: {access:Section[];pag
             <span className="truncate font-medium">{person.name}</span><IconChevronUp aria-hidden className="ml-auto"/>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="start" className="min-w-44">
-            <DropdownMenuItem render={<Link href="/parametres/"/>}><IconSettings/> Paramètres</DropdownMenuItem>
+            {access.includes("formulaires")&&<DropdownMenuItem render={<Link href="/formulaires/"/>} onClick={()=>setOpenMobile(false)}><IconFileDescription/> Formulaires</DropdownMenuItem>}
+            {access.includes("equipe")&&<DropdownMenuItem render={<Link href="/equipe/"/>} onClick={()=>setOpenMobile(false)}><IconUsers/> Équipe</DropdownMenuItem>}
+            <DropdownMenuItem render={<Link href="/parametres/"/>} onClick={()=>setOpenMobile(false)}><IconSettings/> Paramètres</DropdownMenuItem>
             {access.includes("equipe")&&<DropdownMenuItem render={<Link href={profilePhotoPath}/>} onClick={()=>setOpenMobile(false)}><IconCamera/> Ma photo</DropdownMenuItem>}
             <DropdownMenuItem onClick={logout}><IconLogout/> Se déconnecter</DropdownMenuItem>
           </DropdownMenuContent>

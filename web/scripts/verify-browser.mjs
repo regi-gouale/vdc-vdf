@@ -717,6 +717,9 @@ export async function verifyBrowser(base,password,readInvitation) {
     await admin.getByRole("tab",{name:"Liste du jour J"}).click();
     await admin.getByRole("button",{name:"Enregistrer le pointage",exact:true}).waitFor();
     await admin.locator('[data-slot="sidebar-footer"] button').click();
+    for(const [name,path] of [["Formulaires","/formulaires/"],["Équipe","/equipe/"]]){
+      assert.equal(await admin.getByRole("menuitem",{name,exact:true}).getAttribute("href"),path);
+    }
     await admin.getByRole("menuitem",{name:"Paramètres"}).click();
     const deputySettings=admin.getByRole("button",{name:"Adjoint et délégation"});
     await deputySettings.waitFor();
