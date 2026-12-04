@@ -397,14 +397,12 @@ export async function verifyBrowser(base,password,readInvitation) {
     assert.equal(await baptismDuration.getByRole("spinbutton",{name:"Nombre"}).inputValue(),"2");
     await mobile.goto(base+"/equipe/");
     await mobile.getByRole("button",{name:"Ma photo",exact:true}).waitFor();
-    const details=(title)=>mobile.locator("summary").getByText(title,{exact:true});
-    await audit(mobile,"26-equipe-mobile");
-    const upcomingBirthdays=mobile.getByRole("region",{name:"Anniversaires",exact:true});
-    assert.equal(await upcomingBirthdays.isVisible(),false);
-    await details("Anniversaires").tap();
+    const teamTabs=mobile.getByRole("tablist",{name:"Vue de l’équipe"});
+    const teamRoster=mobile.getByRole("tabpanel",{name:"Membres",exact:true});
+    const upcomingBirthdays=mobile.getByRole("complementary",{name:"Anniversaires à venir"});
+    assert.equal(await teamTabs.getByRole("tab",{name:"Membres"}).getAttribute("aria-selected"),"true");
     assert.deepEqual(await upcomingBirthdays.locator(".birthday-list li > span").allTextContents(),["Leslie","Ruth"]);
-    await details("Anniversaires").tap();
-    const teamRoster=mobile.getByRole("region",{name:"Membres",exact:true});
+    await audit(mobile,"26-equipe-mobile");
     const memberSearch=teamRoster.getByRole("searchbox",{name:"Rechercher un membre"});
     await memberSearch.fill("evenements");
     await teamRoster.getByText("Événements",{exact:true}).waitFor();
@@ -436,7 +434,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     const photoUrl=await savedPhoto.getAttribute("src");
     assert.equal((await fetch(base+photoUrl)).status,401);
     await desktop.reload();
-    await desktop.getByRole("region",{name:"Membres",exact:true}).locator(photoByMember).waitFor();
+    await desktop.getByRole("tabpanel",{name:"Membres",exact:true}).locator(photoByMember).waitFor();
     await audit(desktop,"26-equipe-bureau");
     const fonts=await desktop.evaluate(()=>{
       const html=document.documentElement;
@@ -469,8 +467,9 @@ export async function verifyBrowser(base,password,readInvitation) {
     assert.notEqual(await savedPhoto.getAttribute("src"),photoUrl);
 
     await mobile.setViewportSize({width:844,height:390});
-    await details("Organigramme").tap();
-    const organization=mobile.getByRole("region",{name:"Organigramme",exact:true});
+    await teamTabs.getByRole("tab",{name:"Organigramme"}).tap();
+    const organization=mobile.getByRole("tabpanel",{name:"Organigramme",exact:true});
+    assert.equal(await upcomingBirthdays.isVisible(),true);
     const editOrganization=organization.getByRole("button",{name:"Modifier l’organigramme",exact:true});
     assert.equal(await editOrganization.evaluate(button=>getComputedStyle(button).minHeight),"44px");
     await editOrganization.tap();
@@ -963,9 +962,17 @@ export async function verifyBrowser(base,password,readInvitation) {
     await admin.goto(base+"/equipe/");
     const inviteMember=admin.getByRole("button",{name:"Inviter un membre",exact:true});
     await inviteMember.waitFor();
+    await admin.setViewportSize({width:1440,height:980});
     await audit(admin,"26-equipe-responsable-bureau");
     await admin.setViewportSize({width:320,height:740});
     await audit(admin,"26-equipe-responsable-mobile");
+    const adminTabs=admin.getByRole("tablist",{name:"Vue de l’équipe"});
+    const roleTab=adminTabs.getByRole("tab",{name:"Organigramme"});
+    await adminTabs.getByRole("tab",{name:"Membres"}).focus();
+    await admin.keyboard.press("ArrowRight");
+    await admin.keyboard.press("Enter");
+    await admin.getByRole("tabpanel",{name:"Organigramme"}).waitFor();
+    assert.equal(await roleTab.getAttribute("aria-selected"),"true");
     await inviteMember.click();
     const invitationDialog=admin.getByRole("dialog",{name:"Inviter un membre"});
     const invitedAddress="invite-navigateur@example.test";

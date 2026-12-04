@@ -1,7 +1,7 @@
 "use client";
 import {useId,useState,type ReactNode} from "react";
 import {parseAsStringEnum,useQueryState} from "nuqs";
-import {IconCake,IconCamera,IconChevronDown,IconChevronRight,IconInbox,IconLock,IconShieldCheck,IconSitemap,IconUser,IconUserPlus} from "@tabler/icons-react";
+import {IconCake,IconCamera,IconChevronRight,IconInbox,IconLock,IconShieldCheck,IconSitemap,IconUser,IconUserPlus} from "@tabler/icons-react";
 import {addMonths,format,getDaysInMonth,isValid,parse} from "date-fns";
 import {fr} from "date-fns/locale/fr";
 import {api} from "@/lib/api";
@@ -10,6 +10,7 @@ import {DataForm,Field,FormSelect,text} from "./forms";
 import {Checkbox} from "./ui/checkbox";
 import {Button} from "./ui/button";
 import {Card} from "./ui/card";
+import {Tabs,TabsContent,TabsList,TabsTrigger} from "./ui/tabs";
 import {EditorDialog} from "./editor-dialog";
 import {CollaboratorAccountDialog,InviteMemberDialog,PasswordChangeDialog,ProfileNameDialog,TeamPermissionsDialog,teamAccountLabel} from "./account-settings";
 import {MemberAvatar} from "./member-avatar";
@@ -29,6 +30,7 @@ const monthOptions=[emptyDateOption,...Array.from({length:12},(_,i)=>({
   value:String(i+1),label:format(addMonths(birthdayReference,i),"LLLL",{locale:fr}),
 }))];
 const closedIntake={value:"",label:"Inscriptions fermées"};
+const teamViews=["membres","organigramme"] as const;
 
 function birthdayText(day:number|null,month:number|null){
   if(!day||!month)return "";
@@ -62,6 +64,7 @@ function BirthdayEditor({member,saved}:{member:Member;saved:()=>Promise<void>}){
 
 export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:()=>Promise<void>}){
   const [panel,setPanel]=useQueryState("ouvrir",parseAsStringEnum<Panel>(["anniversaire","organigramme","photo","inviter",...administrationPanels]));
+  const [view,setView]=useQueryState("vue",parseAsStringEnum([...teamViews]).withDefault("membres"));
   const [message,setMessage]=useState("");
   const set=(value:Panel)=>{setMessage("");void setPanel(value);};
   const profile=data.people.find(p=>p.id===member.id);
@@ -73,28 +76,36 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
   };
   const visible=panel==="photo"&&profile||panel==="anniversaire"||panel==="organigramme"&&data.manage;
   const heading=panel==="photo"?"Ma photo":panel==="anniversaire"?"Mon anniversaire":"Modifier l’organigramme";
-  return <div data-page="team" className="grid w-full max-w-3xl min-w-0 gap-6 sm:gap-8">
+  return <div data-page="team" className="grid w-full min-w-0 gap-6 sm:gap-8">
     <header className="page-heading">
       <h1>Équipe</h1>
       {!!member.director&&<Button className="min-h-11" onClick={()=>set("inviter")}><IconUserPlus aria-hidden/> Inviter un membre</Button>}
     </header>
     <div role="status" className={message?"notice":"sr-only"}>{message}</div>
-    <section id="membres" aria-labelledby="team-members-title" className="grid min-w-0 gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <h2 id="team-members-title">Membres <span aria-hidden="true" className="ml-1 font-sans text-sm font-normal text-muted-foreground">({people.length})</span></h2>
-        <Button variant="ghost" className="min-h-11 px-2" onClick={()=>set("photo")}><IconCamera aria-hidden/> Ma photo</Button>
-      </div>
-      <TeamRoster people={people}/>
-    </section>
-    <div className="divide-y border-y border-border">
-      <TeamDetails id="organigramme" title="Organigramme">
-        {data.manage&&<Button variant="outline" className="min-h-11 w-fit" onClick={()=>set("organigramme")}>Modifier l’organigramme</Button>}
-        <TeamOrganization people={people} assignments={data.assignments}/>
-      </TeamDetails>
-      <TeamDetails id="anniversaires" title="Anniversaires">
+    <div className="grid min-w-0 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(14rem,17rem)]">
+      <Tabs value={view} onValueChange={value=>void setView(value==="organigramme"?value:"membres")}>
+        <TabsList aria-label="Vue de l’équipe" variant="line" className="w-full justify-start border-b border-border p-0 pb-1">
+          <TabsTrigger value="membres" className="min-h-11 flex-none px-3">Membres</TabsTrigger>
+          <TabsTrigger value="organigramme" className="min-h-11 flex-none px-3">Organigramme</TabsTrigger>
+        </TabsList>
+        <TabsContent value="membres" keepMounted className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-muted-foreground">{people.length} {people.length===1?"membre":"membres"}</p>
+            <Button variant="ghost" className="min-h-11 px-2" onClick={()=>set("photo")}><IconCamera aria-hidden/> Ma photo</Button>
+          </div>
+          <TeamRoster people={people}/>
+        </TabsContent>
+        <TabsContent value="organigramme" className="space-y-3">
+          {data.manage&&<Button variant="outline" className="min-h-11" onClick={()=>set("organigramme")}>Modifier l’organigramme</Button>}
+          <TeamOrganization people={people} assignments={data.assignments}/>
+        </TabsContent>
+      </Tabs>
+      <aside aria-labelledby="team-birthdays-title" className="grid min-w-0 gap-3 border-t border-border pt-5 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-2">
+        <h2 id="team-birthdays-title">Anniversaires à venir</h2>
+        {!!data.birthdays.length&&<p className="footnote">Aujourd’hui et les 29 prochains jours</p>}
         <BirthdayList birthdays={data.birthdays} highlightToday/>
-        <Button variant="outline" className="min-h-11 w-fit" onClick={()=>set("anniversaire")}>Modifier mon anniversaire</Button>
-      </TeamDetails>
+        <Button variant="ghost" className="min-h-11 w-fit px-2" onClick={()=>set("anniversaire")}><IconCake aria-hidden/> Modifier mon anniversaire</Button>
+      </aside>
     </div>
     {panel&&visible&&<EditorDialog title={heading} description={panel==="photo"||panel==="anniversaire"?member.name:"Équipe"} close={()=>void setPanel(null)}>
       {panel==="photo"&&profile&&<ProfilePhotoEditor person={profile} saved={finish}/>}
@@ -109,18 +120,6 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
     {!!member.director&&(panel==="delegation"||panel==="reception")&&
       <AdministrationDialog panel={panel} data={data} save={()=>finish("Paramètres enregistrés.")} close={()=>void setPanel(null)}/>}
   </div>;
-}
-
-function TeamDetails({id,title,children}:{id:string;title:string;children:ReactNode}){
-  return <details id={id} className="group min-w-0">
-    <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 py-3 [&::-webkit-details-marker]:hidden">
-      <span className="font-heading text-base font-semibold">{title}</span>
-      <IconChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground group-open:rotate-180"/>
-    </summary>
-    <section aria-label={title} className="grid min-w-0 gap-3 pb-4">
-      {children}
-    </section>
-  </details>;
 }
 
 export function TeamSettings({data,member,refresh}:{data:TeamData;member:Member;refresh:()=>Promise<void>}){
