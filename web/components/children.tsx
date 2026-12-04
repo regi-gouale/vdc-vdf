@@ -63,7 +63,7 @@ export function Children({cases,team,member,refresh,register}:{cases:DossierRow[
       {view==="jour-j"?<TabsContent value="jour-j" className="stack">
         <Card className="panel no-print"><h2>Pointage des enfants</h2>
           {confirmed.length>0&&<p className="footnote">Enfants confirmés, par ordre alphabétique.</p>}
-          {confirmed.length?confirmed.map(row=><div className="roll-row" key={row.id}><Link className="case-link" href={casePath(row.id)}>{row.title}</Link>
+          {confirmed.length?confirmed.map(row=><div className="roll-row" key={row.id}><Link className="case-link" href={casePath(row)}>{row.title}</Link>
             {canEditCase(member,row.ref)?<AttendanceForm key={row.id+":"+row.revision} row={row} refresh={refresh}/>:
               <p><Badge variant="secondary">{childProgress[row.presence]}</Badge> <Badge variant="secondary">{childProgress[row.certificate]}</Badge></p>}
           </div>):<p className="footnote">{member.director?"Aucune participation confirmée pour cette cérémonie.":"Aucune participation confirmée dans vos dossiers."} Retrouvez les inscriptions dans « Préparation ».</p>}</Card>

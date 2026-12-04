@@ -295,3 +295,8 @@
 .session-task-list details[open] summary > svg { transform:rotate(90deg); }
 .session-task-list details[open] { padding-bottom:.75rem; }
 .session-planning .heading { align-items:center; }
+
+.marriage-timeline [data-state=current] :is(small, p, .text-muted-foreground),
+button[aria-pressed=true] small {
+  color: color-mix(in srgb, var(--muted-foreground) 70%, var(--foreground));
+}

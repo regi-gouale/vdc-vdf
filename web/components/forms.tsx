@@ -20,7 +20,7 @@ import {InputGroup,InputGroupAddon,InputGroupButton,InputGroupInput} from "./ui/
 import {DateField} from "./date-field";
 
 export const pathFor=(path:string)=>path==="/" ? "/" : path.replace(/\/$/,"")+"/";
-export const casePath=(id:string)=>`/dossiers/?id=${encodeURIComponent(id)}`;
+export {casePath,coupleSlug} from "@/lib/case-address";
 export const fieldPath=(id:string)=>`/jour-j/?id=${encodeURIComponent(id)}`;
 export function ErrorNotice({error}:{error:string}){return error?<Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>:null;}
 export function submitData(event:FormEvent<HTMLFormElement>,action:(data:FormData)=>void){
@@ -175,7 +175,7 @@ export const answersFrom=(kind:Kind,form:FormData)=>Object.fromEntries(fieldsFor
 }));
 
 export function Application({kind,internal=false,initialCeremony,back,created}:{
-  kind:Kind;internal?:boolean;initialCeremony?:string|null;back?:()=>void;created?:(id?:string)=>void;
+  kind:Kind;internal?:boolean;initialCeremony?:string|null;back?:()=>void;created?:(id?:string,path?:string)=>void;
 }){
   const [data,setData]=useState<{active:boolean;ceremonies:Ceremony[];formations:string[]}>(),[error,setError]=useState(""),[sent,setSent]=useState(false);
   const [linked]=useQueryState("formation");
@@ -215,11 +215,11 @@ export function Application({kind,internal=false,initialCeremony,back,created}:{
           Ajouter un enfant
         </Button>}
         onSubmit={async form=>{
-        const result=await api<{id?:string}>(`/${internal?"inscription-interne":"inscriptions"}/${kind}`,{
+        const result=await api<{id?:string;path?:string}>(`/${internal?"inscription-interne":"inscriptions"}/${kind}`,{
           answers:answersFrom(kind,form),website:text(form,"website"),event,formation:target??formation,
           known:text(form,"known")||"unknown",children:children.map(c=>({name:text(form,`child-${c.id}`),birth:text(form,`birth-${c.id}`)})),
         });
-        if(internal)created?.(result.id);else setSent(true);
+        if(internal)created?.(result.id,result.path);else setSent(true);
       }}>
         <div hidden><label>Laisser vide<Input name="website" tabIndex={-1} autoComplete="off"/></label></div>
         {!child&&!target&&<Field label="Formation *"><FormSelect required value={formation||null} placeholder="Choisir une formation" onValueChange={value=>setFormation(value??"")} options={data.formations.map(name=>({value:name,label:name}))}/></Field>}

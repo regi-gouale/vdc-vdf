@@ -12,7 +12,7 @@ import {directoryPath} from "@/lib/couple-directory";
 import {cn} from "@/lib/utils";
 import {returnPath} from "@/lib/return-path";
 import type {Birthday,Ceremony,DossierRow,Member,TeamPerson,Settings} from "@/lib/types";
-import {Application,casePath,DataForm,ErrorNotice,Field,fieldPath,FormSelect,text} from "./forms";
+import {Application,casePath,coupleSlug,DataForm,ErrorNotice,Field,fieldPath,FormSelect,text} from "./forms";
 import {Marriage,MarriageSettings} from "./marriage";
 import {CaseScreen} from "./case-screen";
 import {FormCatalog} from "./form-catalog";
@@ -100,13 +100,22 @@ export function Workspace({path}:{path:string[]}){
     const parsed=kindSchema.safeParse(second);
     return <PublicShell>{parsed.success?<Application key={parsed.data} kind={parsed.data}/>:<FormCatalog/>}</PublicShell>;
   }
-  return <Internal key={first||"home"} page={first||"home"}/>;
+  return <Internal key={first||"home"} page={first||"home"} slug={second}/>;
 }
-function Internal({page}:{page:string}){
+function Internal({page,slug}:{page:string;slug?:string}){
   const router=useRouter();
   const [space,setSpace]=useState<Space>(), [error,setError]=useState("");
   const [retry,setRetry]=useState(0);
-  const [currentCase]=useQueryState("id");
+  const [legacyId]=useQueryState("id");
+  const currentCase=slug?space?.cases.find(row=>coupleSlug(row)===slug)?.id:legacyId;
+  useEffect(()=>{
+    if(page!=="dossiers"||slug||!legacyId)return;
+    const row=space?.cases.find(row=>row.id===legacyId);
+    if(!row||!coupleSlug(row))return;
+    const query=new URLSearchParams(window.location.search);
+    query.delete("id");
+    router.replace(casePath(row)+(query.size?"?"+query:""));
+  },[page,slug,legacyId,space,router]);
   const [ceremony,setCeremony]=useQueryState("ceremonie");
   const [application,setApplication]=useQueryState("inscrire",parseAsStringEnum<Kind>([...kinds]));
   const refresh=async()=>{setSpace(await api<Space>("/espace"));};
@@ -146,9 +155,9 @@ function Internal({page}:{page:string}){
       <div className="workspace-content">
       {page==="home"&&!permissions.includes("home")?<Card className="panel"><h1>Espace de travail</h1><p>Retrouvez vos accès dans la navigation et dans le menu de votre compte.</p></Card>:(required&&!permissions.includes(required))||(application&&!access.includes(caseSection(application)))?<ErrorNotice error="Votre compte n’a pas accès à ce pôle."/>:application?<Application key={application} kind={application} internal initialCeremony={ceremony}
         back={()=>void setApplication(null)}
-        created={id=>{
+        created={(id,path)=>{
           notifySuccess(id?"Inscription enregistrée.":"Inscription enregistrée. Le dossier est disponible pour le référent.");
-          if(id){router.push(casePath(id));return;}
+          if(id){router.push(path??casePath({id}));return;}
           void setApplication(null);
         }}/>:page==="home"?<Home access={access} families={space.families??0} cases={cases} team={team} allCases={!!member.director} register={register}/>:
       page==="couples"?<Marriage member={member} cases={cases} refresh={refresh} register={register}/>:
@@ -160,7 +169,7 @@ function Internal({page}:{page:string}){
       page==="equipe"||pole==="equipe"?<Team data={team} member={member} refresh={refresh}/>:
       page==="formulaires"||pole==="formulaires"?<FormCatalog team={team} refresh={refresh}/>:
       page==="parametres"?<><TeamSettings data={team} member={member} refresh={refresh}/>{!!member.director&&<MarriageSettings/>}</>:
-      <CaseScreen key={currentCase} people={team.people} field={page==="jour-j"}/>}
+      <CaseScreen id={currentCase??null} key={currentCase} people={team.people} field={page==="jour-j"}/>}
     </div></SidebarInset>
   </SidebarProvider>;
 }
@@ -171,7 +180,7 @@ export function Table({cols,children}:{cols:string[];children:React.ReactNode}){
   return <UiTable className="responsive-table" role="table"><TableHeader role="rowgroup"><TableRow role="row">{cols.map(label=><TableHead role="columnheader" scope="col" key={label}>{label}</TableHead>)}</TableRow></TableHeader><TableBody role="rowgroup">{children}</TableBody></UiTable>;
 }
 export function NameCell({row,program=false}:{row:DossierRow;program?:boolean}){
-  return <TableCell role="cell" className="whitespace-normal"><Link className="case-link" href={casePath(row.id)}>{row.title}</Link>{program&&<small>{programs[row.kind]}</small>}</TableCell>;
+  return <TableCell role="cell" className="whitespace-normal"><Link className="case-link" href={casePath(row)}>{row.title}</Link>{program&&<small>{programs[row.kind]}</small>}</TableCell>;
 }
 export function CoupleIntakeMenu({register,label="Inscrire un couple"}:{label?:string;register:(kind:Kind)=>void}){
   return <DropdownMenu>

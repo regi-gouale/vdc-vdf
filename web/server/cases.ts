@@ -1,3 +1,4 @@
+import {casePath} from "../lib/case-address.ts";
 import {organisationSchema} from "../lib/marriage-organisation.ts";
 import {after} from "next/server";
 import {dispatchRegistrationMail} from "./registration-mail.ts";
@@ -14,8 +15,8 @@ type StoredCase=Omit<CaseDetail,"answers"|"editable"|"canCheckDay"|"pastoral"|"n
   & {answers:string;note:string;assigned:number};
 const assignedAccess="(d.ref=? OR EXISTS(SELECT 1 FROM follower f WHERE f.dossier_id=d.id AND f.member_id=?))";
 const readAccess=`(? OR ${assignedAccess})`;
-const join="dossier d JOIN member m ON m.id=d.ref LEFT JOIN ceremony c ON c.id=d.event_id";
-const eventFields="m.name ref_name,c.day event_day,c.place event_place";
+const join="dossier d LEFT JOIN couple_address address ON address.dossier_id=d.id JOIN member m ON m.id=d.ref LEFT JOIN ceremony c ON c.id=d.event_id";
+const eventFields="address.original_title,address.number address_number,m.name ref_name,c.day event_day,c.place event_place";
 const personFields="id,name,director,deputy,pastoral";
 const whenCurrent="EXISTS (SELECT 1 FROM dossier WHERE id=? AND revision=?)";
 
@@ -117,7 +118,9 @@ export async function apply(db:Database, kind:unknown, values:Record<string,unkn
   }else{
     await db.batch(result);
   }
-  return member&&(member.director||member.id===recipient)?{id:first}:{};
+  if(!first||!member||(!member.director&&member.id!==recipient))return {};
+  const address=selected==="enfants"?null:await select<{original_title:string;address_number:number}>(db,"SELECT original_title,number address_number FROM couple_address WHERE dossier_id=?",first);
+  return {id:first,path:casePath({id:first,...address})};
 }
 
 export async function updateCase(db:Database,member:Member,id:string,op:string,input:Record<string,unknown>) {

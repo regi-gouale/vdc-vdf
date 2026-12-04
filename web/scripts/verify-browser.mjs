@@ -221,23 +221,15 @@ export async function verifyBrowser(base,password,readInvitation) {
     await desktop.getByRole("dialog").waitFor({state:"hidden"});
     assert.equal(await desktop.getByRole("button",{name:"Modifier la fiche"}).evaluate(el=>el===document.activeElement),true);
     await mainNavigation.getByRole("link",{name:"Mariage",exact:true}).click();
-    const parcours=desktop.getByRole("combobox",{name:"Parcours"});
-    const parcoursValue=parcours.locator('[data-slot="select-value"]');
-    assert.equal(await parcoursValue.textContent(),"Tous");
-    await parcours.press("Enter");
-    await desktop.waitForFunction(()=>document.activeElement?.matches('[role="option"][data-highlighted]'));
-    await desktop.keyboard.press("ArrowDown");
-    await desktop.locator('[role="option"][data-highlighted]').getByText("EP1MR",{exact:true}).waitFor();
-    await desktop.keyboard.press("Enter");
-    await desktop.waitForURL(/parcours=fiances/);
+    const formation=desktop.getByRole("combobox",{name:"Formation",exact:true});
+    await formation.click();
+    await desktop.getByRole("option",{name:"Promotion de recette",exact:true}).click();
+    await desktop.waitForURL(/formationMariage=/);
     await desktop.reload();
-    await desktop.getByRole("link",{name:"Couple de recette"}).waitFor();
-    assert.equal(await parcoursValue.textContent(),"EP1MR");
-    await parcours.click();
-    await desktop.getByRole("option",{name:"Tous",exact:true}).click();
-    await desktop.waitForURL(url=>!url.searchParams.has("parcours"));
-    assert.equal(await parcoursValue.textContent(),"Tous");
-    await desktop.locator('[role="listbox"]').waitFor({state:"hidden"});
+    await formation.getByText("Promotion de recette",{exact:true}).waitFor();
+    await desktop.getByRole("button",{name:/Couple de recette/}).click();
+    const caseLink=desktop.getByRole("link",{name:"Ouvrir le dossier"});
+    assert.match(await caseLink.getAttribute("href"),/^\/dossiers\/couple-de-recette-\d+\/$/);
     for(const state of ["expanded","collapsed"]){
       await desktop.locator(`[data-variant="inset"][data-state="${state}"]`).waitFor();
       for(const width of [768,820,900,980,1100]){
@@ -246,10 +238,10 @@ export async function verifyBrowser(base,password,readInvitation) {
           const inset=document.querySelector('[data-slot="sidebar-inset"]');
           const header=document.querySelector(".workspace-bar").getBoundingClientRect();
           const divider=document.querySelector('.workspace-bar [data-slot="separator"]').getBoundingClientRect();
-          const table=document.querySelector('[data-slot="table-container"]');
+          const couples=document.querySelector('section[aria-label="Couples"]');
           return document.documentElement.scrollWidth===innerWidth
             && inset.getBoundingClientRect().right<=innerWidth
-            && table.scrollWidth<=table.clientWidth
+            && couples.scrollWidth<=couples.clientWidth
             && Math.abs((divider.top+divider.bottom-header.top-header.bottom)/2)<1;
         },{},{timeout:1500}).catch(error=>{throw Error(`Mise en page à ${width} px, sidebar ${state}`,{cause:error});});
         if(width===900&&state==="expanded")await audit(desktop,"07-couples-intermediaire");
@@ -271,7 +263,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     await mobileSidebar.getByRole("link",{name:"Mariage",exact:true}).click();
     await mobile.getByRole("heading",{name:"Mariage",exact:true}).waitFor();
     await mobile.getByRole("dialog").waitFor({state:"hidden"});
-    await checkActionRows(mobile,1);
+    await mobile.getByRole("tab",{name:"Suivi des couples"}).waitFor();
     await mobile.setViewportSize({width:568,height:320});
     await mobile.getByRole("button",{name:"Basculer la navigation"}).tap();
     await mobileSidebar.locator('[data-slot="sidebar-footer"] button').scrollIntoViewIfNeeded();
@@ -280,7 +272,8 @@ export async function verifyBrowser(base,password,readInvitation) {
     await mobileSidebar.getByRole("button",{name:"Fermer la navigation"}).tap();
     await mobileSidebar.waitFor({state:"hidden"});
     await mobile.setViewportSize({width:320,height:740});
-    await mobile.getByRole("link",{name:"Couple de recette"}).click();
+    await mobile.getByRole("button",{name:/Couple de recette/}).tap();
+    await mobile.getByRole("link",{name:"Ouvrir le dossier"}).tap();
     await mobile.getByRole("link",{name:"Liste du jour J",exact:true}).tap();
     const task=mobile.getByRole("checkbox",{name:"Prier et faire le tour du lieu",exact:true});
     const taskResponse=mobile.waitForResponse(response=>response.request().method()==="POST"&&response.url().endsWith("/check"));
@@ -524,8 +517,8 @@ export async function verifyBrowser(base,password,readInvitation) {
     assert.equal(afterAssignment.find(row=>row.member_id===4&&row.pole==="Vie de couple")?.role,"Membre");
     await mobile.setViewportSize({width:320,height:740});
 
-    await mobile.goto(base+"/couples/");
-    await mobile.getByRole("link",{name:"Familles",exact:true}).click();
+    await mobile.getByRole("button",{name:"Basculer la navigation"}).tap();
+    await mobileSidebar.getByRole("link",{name:"Vie de couple",exact:true}).tap();
     await mobile.getByRole("heading",{name:"Familles",exact:true}).waitFor();
     await mobile.getByRole("navigation",{name:"Pagination du répertoire"}).waitFor();
     await checkActionRows(mobile,2);
@@ -675,8 +668,8 @@ export async function verifyBrowser(base,password,readInvitation) {
     assert.deepEqual(await overview.locator("small").allTextContents().then(values=>values.map(parseFloat)),counts);
     await admin.getByRole("heading",{name:"Prochaines actions de l’équipe"}).waitFor();
     await admin.getByRole("navigation",{name:"Navigation principale"}).getByRole("link",{name:"Mariage"}).click();
-    await admin.getByRole("heading",{name:"Tous les dossiers"}).waitFor();
-    await admin.getByRole("link",{name:"Couple de recette",exact:true}).click();
+    await admin.getByRole("button",{name:/Couple de recette/}).click();
+    await admin.getByRole("link",{name:"Ouvrir le dossier"}).click();
     await admin.getByRole("button",{name:"Modifier la fiche",exact:true}).click();
     const directorTracking=admin.getByRole("dialog",{name:"Suivi du couple"});
     await directorTracking.getByLabel("Couple coach").fill("Coach confirmé par la responsable");
@@ -898,7 +891,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     assert.equal(teamData.config.child_intake,4);
     const submitIntake=(kind,answers)=>fetch(base+"/api/vdc/inscriptions/"+kind,{
       method:"POST",headers:{Origin:base,"Content-Type":"application/json"},
-      body:JSON.stringify({answers}),
+      body:JSON.stringify({answers,formation:"Promotion de recette"}),
     });
     const fiances=await submitIntake("fiances",{
       first:"Réception",last:"EP1MR",campus:"Lyon",partner:"Partenaire de recette",partner_campus:"Lyon",

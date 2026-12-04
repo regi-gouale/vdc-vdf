@@ -28,8 +28,7 @@ type TaskSection=keyof typeof tasks;
 type Mutation=(op:string,values?:unknown)=>Promise<void>;
 const periods=["avant","pendant","apres"] as const;
 
-export function CaseScreen({people,field}:{people:Person[];field:boolean}){
-  const [id]=useQueryState("id");
+export function CaseScreen({id,people,field}:{id:string|null;people:Person[];field:boolean}){
   const [item,setItem]=useState<CaseDetail>(),[error,setError]=useState("");
   const [readError,setReadError]=useState<{message:string;retryable:boolean}>();
   const [retry,setRetry]=useState(0);
@@ -216,7 +215,7 @@ function FieldDay({item,run}:{item:CaseDetail;run:Mutation}){
   const completed=tasks[period].filter(([id])=>item.checked[id]).length;
   return <div className="day-page">
     <header className="grid gap-2">
-      <Link className="back" href={casePath(item.id)}><IconArrowLeft className="size-4" aria-hidden/> Retour au dossier</Link>
+      <Link className="back" href={casePath(item)}><IconArrowLeft className="size-4" aria-hidden/> Retour au dossier</Link>
       <h1>Liste du jour J</h1>
       <p className="font-medium">{item.title}</p>
       <p className="footnote">{dateFr(item.blessing_day)} · {timeFr(item.blessing_time)} · {item.blessing_place}</p>

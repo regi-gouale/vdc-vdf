@@ -50,11 +50,12 @@ try{
     partner:"Noé Bernard",partner_campus:"Lyon",partner_baptism:"En décembre 2021",family_agreement:"Non",
     ministry:"Non",address:"Lyon",phone:"0600000000",email:"couple@example.test",
   };
-  rows.push(insert("ceremony",{id:"presentation",day:future,place:"Lyon",open:1,created_by:1}),
+  rows.push(insert("marriage_training",{name:"Promotion de recette",opens:past,audience:"both"}),
+    insert("ceremony",{id:"presentation",day:future,place:"Lyon",open:1,created_by:1}),
     insert("ceremony",{id:"presentation-b",day:later,place:"Vaulx",open:1,created_by:1}),
     insert("ceremony",{id:"presentation-past",day:past,place:"Ville historique",open:1,created_by:1}),
     "UPDATE settings SET marriage_intake=2,fiances_intake=2,regularisation_intake=2,child_intake=4 WHERE id=1;",
-    insert("dossier",{id:"couple",kind:"fiances",title:"Couple de recette",stage:4,ref:2,action:"Valider",answers:JSON.stringify(legacyAnswers),note:"Note réservée"}),
+    insert("dossier",{id:"couple",formation:"Promotion de recette",kind:"fiances",title:"Couple de recette",stage:4,ref:2,action:"Valider",answers:JSON.stringify(legacyAnswers),note:"Note réservée"}),
     insert("follower",{dossier_id:"couple",member_id:3}),
     insert("dossier",{id:"enfant-confirme",kind:"enfants",title:"Enfant confirmé de recette",ref:4,action:"Vérifier la présence",
       event_id:"presentation",birth:dayIn(-180),participation:"confirmed",answers:"{}"}));
@@ -233,7 +234,7 @@ try{
 
   assert.equal((await call(reception,{...newReception,fiances:null},leslie)).status,200);
   assert.equal((await (await call(fiancesForm)).json()).active,false);
-  assert.equal((await call(fiancesForm,{answers:legacyAnswers})).status,409);
+  assert.equal((await call(fiancesForm,{formation:"Promotion de recette",answers:legacyAnswers})).status,409);
   assert.equal((await (await call(regularisationForm)).json()).active,true);
   assert.equal((await call(reception,{...newReception,regularisation:null},leslie)).status,200);
   assert.equal((await (await call(fiancesForm)).json()).active,true);
@@ -326,9 +327,9 @@ try{
   const childPath="/api/vdc/dossiers/"+createdId;
   assert.equal((await call("/api/registration-mail",{})).status,404);
   const registration={first:"Inès",last:"Recette",phone:"0600000000",campus:{answer:"Non"}};
-  assert.equal((await call(regularisationForm,{answers:registration})).status,400);
-  assert.equal((await call(regularisationForm,{answers:{...registration,email:"regularisation@example.test"}})).status,201);
-  assert.equal((await call(fiancesForm,{answers:legacyAnswers})).status,201);
+  assert.equal((await call(regularisationForm,{formation:"Promotion de recette",answers:registration})).status,400);
+  assert.equal((await call(regularisationForm,{formation:"Promotion de recette",answers:{...registration,email:"regularisation@example.test"}})).status,201);
+  assert.equal((await call(fiancesForm,{formation:"Promotion de recette",answers:legacyAnswers})).status,201);
   const childRegistration={answers:{parent:"Famille groupée",email:"groupe@example.test"},event:"presentation",
     children:[{name:"Premier enfant",birth:equalsTwo},{name:"Deuxième enfant",birth:equalsTwo}]};
   assert.equal((await call(childForm,childRegistration)).status,201);
@@ -425,7 +426,7 @@ try{
   assert.equal((await call("/api/vdc/inscription-interne/regularisation",{},invitedCookies)).status,403);
   assert.equal((await call("/api/vdc/equipe/organigramme",{target:removedId,assignments:[{pole:"Mariage",role:"Référent"}]},leslie)).status,200);
   const transferredRegistration=await call("/api/vdc/inscription-interne/regularisation",{
-    answers:{first:"Transfert",last:"Recette",phone:"0000000000",campus:"Non",email:"transfert@example.test"},
+    formation:"Promotion de recette",answers:{first:"Transfert",last:"Recette",phone:"0000000000",campus:"Non",email:"transfert@example.test"},
   },invitedCookies);
   assert.equal(transferredRegistration.status,201);
   const {id:transferredId}=await transferredRegistration.json();

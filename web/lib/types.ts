@@ -16,6 +16,7 @@ export interface InterviewNote {
   id:string; body:string; created_at:string|null; updated_at:string|null;
 }
 export interface DossierRow {
+  original_title?:string|null; address_number?:number|null;
   formation?:string|null; decision?:string; marriage_checks?:string; marriage_status?:string; marriage_previous?:string|null;
   id:string; kind:Kind; title:string; ref:number; ref_name:string; stage:number; revision:number;
   action:string; due:string|null; birth:string|null; event_id:string|null; event_day:string|null;

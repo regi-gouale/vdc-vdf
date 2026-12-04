@@ -143,7 +143,7 @@ export function Marriage({member,cases,register,refresh}:{member:Member;cases:Do
         <span className="min-w-0 flex-1"><strong className="block break-words">{r.title}</strong><small className="text-muted-foreground">{programs[r.kind]}</small></span>{row.id===r.id?<span className="couple-rings" aria-hidden="true"/>:<IconChevronRight aria-hidden="true" size={16} className="w-7 shrink-0 text-muted-foreground"/>}</button>)}{!row&&<p className="p-3">{search.trim()?"Aucun couple trouvé. Essayez un autre nom ou effacez la recherche.":formation?"Aucun couple inscrit à cette formation.":"Aucun dossier de couple à afficher."}</p>}</div></section>
       {row&&<section className="min-w-0 rounded-xl border bg-card p-4 sm:p-5"><header className="grid gap-2 border-b pb-4 sm:flex sm:items-start sm:justify-between sm:gap-4">
         <div className="min-w-0 flex-1"><h2 className="text-xl font-bold">{row.title}</h2><p className="mt-1 text-sm text-muted-foreground">{programs[row.kind]}{!formation&&row.formation&&" · "+row.formation} · Référent : {row.ref_name}</p></div>
-        <Link className={buttonVariants({variant:"outline",className:"min-h-11 justify-self-start sm:min-h-8"})} href={casePath(row.id)}><IconExternalLink/>Ouvrir le dossier</Link></header>
+        <Link className={buttonVariants({variant:"outline",className:"min-h-11 justify-self-start sm:min-h-8"})} href={casePath(row)}><IconExternalLink/>Ouvrir le dossier</Link></header>
 
         {!row.formation&&(!!member.director||member.id===row.ref)&&<Button variant="outline" className="mt-3" onClick={()=>setAttach(row)}>Rattacher à une formation</Button>}
         {attach&&<EditorDialog title="Rattacher à une formation" description={attach.title} close={()=>setAttach(undefined)}>
