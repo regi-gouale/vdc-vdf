@@ -422,6 +422,8 @@ try{
   const stateBeforeRemoval=(await (await call("/api/vdc/espace",undefined,leslie)).json()).team;
   const previousRegularisation=stateBeforeRemoval.config.regularisation_intake;
   assert.equal((await call(reception,{kind:"regularisation",recipient:removedId,expectedRecipient:previousRegularisation},leslie)).status,200);
+  assert.equal((await call("/api/vdc/inscription-interne/regularisation",{},invitedCookies)).status,403);
+  assert.equal((await call("/api/vdc/equipe/organigramme",{target:removedId,assignments:[{pole:"Mariage",role:"Référent"}]},leslie)).status,200);
   const transferredRegistration=await call("/api/vdc/inscription-interne/regularisation",{
     answers:{first:"Transfert",last:"Recette",phone:"0000000000",campus:"Non",email:"transfert@example.test"},
   },invitedCookies);
