@@ -206,8 +206,8 @@ function SettingsRow({title,value,icon,open,feedback}:{
 function AdministrationDialog({panel,data,save,close}:{
   panel:AdministrationPanel;data:TeamData;save:()=>Promise<void>;close:()=>void;
 }){
-  const peopleOptions=data.people.map(person=>({value:String(person.id),label:teamAccountLabel(person),director:person.director,pastoral:person.pastoral}));
-  const marriageOptions=[closedIntake,...peopleOptions.filter(person=>person.pastoral)];
+  const peopleOptions=data.people.map(person=>({value:String(person.id),label:teamAccountLabel(person),director:person.director}));
+  const intakeOptions=[closedIntake,...peopleOptions];
   const submit=async(body:unknown)=>{await api(`/equipe/${panel}`,body);await save();};
   return <EditorDialog title={panel==="delegation"?"Délégation de l’organigramme":"Réception des inscriptions"} description="Paramètres" close={close}>
     {panel==="delegation"?<DataForm label="Enregistrer la délégation" onSubmit={form=>submit({deputy:Number(text(form,"deputy"))||null,delegate:form.has("delegate")})}>
@@ -220,12 +220,12 @@ function AdministrationDialog({panel,data,save,close}:{
       children:Number(text(form,"children"))||null,
     })}>
       <Field label="Formation des fiancés · EP1MR"><FormSelect name="fiances" defaultValue={String(data.config?.fiances_intake??"")}
-        options={marriageOptions}/></Field>
+        options={intakeOptions}/></Field>
       <Field label="Régularisation · EP1MT"><FormSelect name="regularisation" defaultValue={String(data.config?.regularisation_intake??"")}
-        options={marriageOptions}/></Field>
+        options={intakeOptions}/></Field>
       <Field label="Présentation des enfants"><FormSelect name="children" defaultValue={String(data.config?.child_intake??"")}
-        options={[closedIntake,...peopleOptions]}/></Field>
-      <p className="footnote">Choisir un référent habilité ouvre EP1MR ou EP1MT. Pour la présentation des enfants, il faut aussi une cérémonie à venir ouverte aux inscriptions.</p>
+        options={intakeOptions}/></Field>
+      <p className="footnote">Choisir un référent ouvre le formulaire. Pour la présentation des enfants, ouvrez aussi les inscriptions d’une cérémonie à venir.</p>
     </DataForm>}
   </EditorDialog>;
 }

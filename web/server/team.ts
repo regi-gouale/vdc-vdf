@@ -36,20 +36,19 @@ async function updateFormReception(db:Database,input:Record<string,unknown>){
   const {kind,recipient,expectedRecipient}=formReceptionSchema.parse(input);
   const field=intakeField[kind];
   const marriage=kind!=="enfants";
-  const eligible=marriage?"id=? AND pastoral=1":"id=?";
   const otherField=kind==="fiances"?intakeField.regularisation:intakeField.fiances;
   const legacy=marriage?`,marriage_intake=CASE WHEN ${otherField}=? THEN ${otherField} ELSE NULL END`:"";
   const ceremony="EXISTS(SELECT 1 FROM ceremony WHERE open=1 AND day>=?)";
   const day=today();
   const updated=await execute(db,`UPDATE settings SET ${field}=?${legacy}
     WHERE id=1 AND ${field} IS ?
-    AND (? IS NULL OR EXISTS(SELECT 1 FROM member WHERE ${eligible}))
+    AND (? IS NULL OR EXISTS(SELECT 1 FROM member WHERE id=?))
     ${marriage?"":`AND (? IS NULL OR ${ceremony})`}
     RETURNING id`,recipient,...(marriage?[recipient]:[]),expectedRecipient,recipient,recipient,
     ...(marriage?[]:[recipient,day])).first();
   if(updated)return updated;
-  if(recipient&&!await select(db,`SELECT id FROM member WHERE ${eligible}`,recipient)){
-    throw invalid(marriage?"Le référent doit pouvoir consigner les décisions pastorales.":"Sélectionnez un membre de l’équipe.");
+  if(recipient&&!await select(db,`SELECT id FROM member WHERE id=?`,recipient)){
+    throw invalid("Sélectionnez un membre de l’équipe.");
   }
   if(recipient&&!marriage&&!await select(db,`SELECT 1 WHERE ${ceremony}`,day)){
     throw conflict("Ouvrez les inscriptions d’une cérémonie à venir avant d’ouvrir ce formulaire.");
@@ -125,12 +124,9 @@ export async function teamUpdate(db:Database,m:Member,userId:string,op:string,in
   if(op==="habilitation"){
     const {target,pastoral}=z.strictObject({target:personId,pastoral:z.boolean()}).parse(input);
     const updated=await execute(db,`UPDATE member SET pastoral=? WHERE id=? AND director=0
-      AND (?=1 OR NOT EXISTS(SELECT 1 FROM settings WHERE id=1 AND ? IN (fiances_intake,regularisation_intake)))
-      RETURNING id`,+pastoral,target,+pastoral,target).first();
-    if(updated)return updated;
-    if(!await select(db,"SELECT id FROM member WHERE id=? AND director=0",target))
-      throw invalid("Sélectionnez un collaborateur de l’équipe.");
-    throw conflict("Changez de référent ou fermez chaque formulaire mariage confié à cette personne avant de retirer son habilitation.");
+      RETURNING id`,+pastoral,target).first();
+    if(!updated)throw invalid("Sélectionnez un collaborateur de l’équipe.");
+    return updated;
   }
   if(op==="delegation"){
     const {deputy,delegate}=z.object({deputy:personId.nullable(),delegate:z.boolean()}).parse(input);
@@ -148,13 +144,13 @@ export async function teamUpdate(db:Database,m:Member,userId:string,op:string,in
     // An older deployment can only route marriage forms safely when both use the same recipient.
     const shared=fiances===regularisation?fiances:null;
     const updated=await execute(db,`UPDATE settings SET fiances_intake=?,regularisation_intake=?,child_intake=?,marriage_intake=? WHERE id=1
-      AND (? IS NULL OR EXISTS(SELECT 1 FROM member WHERE id=? AND pastoral=1))
-      AND (? IS NULL OR EXISTS(SELECT 1 FROM member WHERE id=? AND pastoral=1))
+      AND (? IS NULL OR EXISTS(SELECT 1 FROM member WHERE id=?))
+      AND (? IS NULL OR EXISTS(SELECT 1 FROM member WHERE id=?))
       AND (? IS NULL OR EXISTS(SELECT 1 FROM member WHERE id=?))
       RETURNING id`,fiances,regularisation,children,shared,fiances,fiances,regularisation,regularisation,children,children).first();
     if(updated)return updated;
-    if(fiances&&!await select(db,"SELECT id FROM member WHERE id=? AND pastoral=1",fiances)) throw invalid("Le référent EP1MR doit pouvoir consigner les décisions pastorales.");
-    if(regularisation&&!await select(db,"SELECT id FROM member WHERE id=? AND pastoral=1",regularisation)) throw invalid("Le référent EP1MT doit pouvoir consigner les décisions pastorales.");
+    if(fiances&&!await select(db,"SELECT id FROM member WHERE id=?",fiances)) throw invalid("Sélectionnez un référent EP1MR dans l’équipe.");
+    if(regularisation&&!await select(db,"SELECT id FROM member WHERE id=?",regularisation)) throw invalid("Sélectionnez un référent EP1MT dans l’équipe.");
     if(children&&!await select(db,"SELECT id FROM member WHERE id=?",children)) throw invalid("Sélectionnez un référent de présentation.");
     throw conflict("Rechargez les paramètres avant de choisir les référents.");
   }

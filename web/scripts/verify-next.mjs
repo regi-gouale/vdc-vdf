@@ -147,19 +147,20 @@ try{
   assert.equal((await call(permissions,assignment,ruth)).status,403);
   assert.equal((await call(permissions,{...assignment,target:1},leslie)).status,400);
   assert.equal((await call(reception,newReception,collaboratorSession)).status,403);
-  assert.equal((await call(reception,newReception,leslie)).status,400);
-  assert.equal((await call(reception,{...previousReception,fiances:3},leslie)).status,400);
+  assert.equal((await call(reception,newReception,leslie)).status,200);
+  assert.equal((await call(reception,{...previousReception,fiances:99999},leslie)).status,400);
   assert.equal((await call(permissions,assignment,leslie)).status,200);
   const afterGrant=await (await call("/api/vdc/espace",undefined,collaboratorSession)).json();
   assert.equal(afterGrant.member.pastoral,1);
   assert.deepEqual(afterGrant.cases,[]);
   assert.equal((await call("/api/vdc/dossiers/couple",undefined,collaboratorSession)).status,404);
   assert.equal((await call(reception,newReception,leslie)).status,200);
-  assert.equal((await call(permissions,{...assignment,pastoral:false},leslie)).status,409);
+  assert.equal((await call(permissions,{...assignment,pastoral:false},leslie)).status,200);
   const afterSelection=await (await call("/api/vdc/espace",undefined,leslie)).json();
   assert.equal(afterSelection.team.config.fiances_intake,2);
   assert.equal(afterSelection.team.config.regularisation_intake,assignment.target);
   assert.equal(afterSelection.team.people.find(person=>person.id===assignment.target)?.email,account.email);
+  assert.equal(afterSelection.team.people.find(person=>person.id===assignment.target)?.pastoral,0);
   const fiancesForm="/api/vdc/inscriptions/fiances",regularisationForm="/api/vdc/inscriptions/regularisation";
   const childForm="/api/vdc/inscriptions/enfants",ceremonyPath="/api/vdc/equipe/ceremonie";
   const publicIntake=async path=>(await (await call(path)).json()).active;
@@ -174,8 +175,10 @@ try{
   assert.equal(await publicIntake(regularisationForm),false);
   assert.equal((await call(reception,{...updateFiances,recipient:2},leslie)).status,409);
   const openFiances={...updateFiances,expectedRecipient:null,recipient:2};
-  assert.equal((await call(reception,{...openFiances,recipient:3},leslie)).status,400);
-  assert.equal((await call(reception,openFiances,leslie)).status,200);
+  assert.equal((await call(reception,{...openFiances,recipient:99999},leslie)).status,400);
+  assert.equal((await call(reception,{...openFiances,recipient:1},leslie)).status,200);
+  assert.equal(await publicIntake(fiancesForm),true);
+  assert.equal((await call(reception,{...openFiances,expectedRecipient:1},leslie)).status,200);
   assert.equal(await publicIntake(fiancesForm),true);
   assert.equal(await publicIntake(regularisationForm),false);
 

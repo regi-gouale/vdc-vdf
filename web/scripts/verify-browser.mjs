@@ -721,9 +721,10 @@ export async function verifyBrowser(base,password) {
     await checkActionRows(admin,1,intakeEditor);
     await audit(admin,"22-ouvrir-formulaire-mobile");
     await recipient.click();
-    await admin.getByRole("option",{name:/^Ruth/}).click();
+    await admin.getByRole("option",{name:/^Leslie/}).click();
     await intakeEditor.getByRole("button",{name:"Ouvrir les inscriptions",exact:true}).click();
     await fiancesCard.getByText("Inscriptions ouvertes. Vous pouvez partager le lien.",{exact:true}).waitFor();
+    await fiancesCard.getByText(/Référent.*Leslie/).waitFor();
     assert.equal((await (await fetch(base+"/api/vdc/inscriptions/fiances")).json()).active,true);
 
     const intakeTeam=(await (await admin.request.get(base+"/api/vdc/espace")).json()).team;

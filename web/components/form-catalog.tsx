@@ -8,7 +8,7 @@ import {kinds,programs,type Kind} from "@/lib/domain";
 import {intakeField} from "@/lib/intake";
 import type {TeamPerson} from "@/lib/types";
 import {cn} from "@/lib/utils";
-import {teamAccountLabel,TeamPermissionsDialog} from "./account-settings";
+import {teamAccountLabel} from "./account-settings";
 import {EditorDialog} from "./editor-dialog";
 import {DataForm,Field,FormSelect} from "./forms";
 import {Badge} from "./ui/badge";
@@ -56,17 +56,15 @@ export function FormCatalog(props:{team:TeamData;refresh:()=>Promise<void>}|{tea
 function IntakeCard({kind,team,refresh}:{kind:Kind;team:TeamData;refresh:()=>Promise<void>}){
   const titleId=useId();
   const trigger=useRef<HTMLButtonElement>(null);
-  const [editor,setEditor]=useState<"recipient"|"permissions">();
+  const [editor,setEditor]=useState(false);
   const [notice,setNotice]=useState("");
   const active=team.intake[kind];
   const recipient=team.config?.[intakeField[kind]]??null;
   const person=team.people.find(person=>person.id===recipient);
-  const eligible=team.people.filter(person=>kind==="enfants"||person.pastoral);
   const needsCeremony=kind==="enfants"&&!team.hasPublicCeremony;
-  const needsAccount=!eligible.length&&team.people.every(person=>person.director);
-  const manageLabel=active?"Gérer les inscriptions":eligible.length?"Ouvrir les inscriptions":"Habiliter un référent";
+  const manageLabel=active?"Gérer les inscriptions":"Ouvrir les inscriptions";
   const close=()=>{
-    setEditor(undefined);
+    setEditor(false);
     requestAnimationFrame(()=>trigger.current?.focus());
   };
   const saved=async(message:string)=>{
@@ -75,17 +73,15 @@ function IntakeCard({kind,team,refresh}:{kind:Kind;team:TeamData;refresh:()=>Pro
     close();
   };
 
-  const managementButton=team.config&&(needsCeremony||needsAccount?
-    <Link href={needsCeremony?ceremonyPath:"/parametres/?ouvrir=compte"}
-      aria-label={needsCeremony?"Gérer les cérémonies":"Créer un compte"}
-      className={cn(buttonVariants(),"min-h-11 px-2.5 md:min-h-9")}>
-      {needsCeremony?"Cérémonies":"Créer"}
+  const managementButton=team.config&&(needsCeremony?
+    <Link href={ceremonyPath} aria-label="Gérer les cérémonies" className={cn(buttonVariants(),"min-h-11 px-2.5 md:min-h-9")}>
+      Cérémonies
     </Link>:
     <Button ref={trigger} type="button" variant={active?"secondary":"default"} className="min-h-11 md:min-h-9"
       aria-label={`${manageLabel} · ${programs[kind]}`} onClick={()=>{
         setNotice("");
-        setEditor(eligible.length?"recipient":"permissions");
-      }}>{active?"Gérer":eligible.length?"Ouvrir":"Habiliter"}</Button>);
+        setEditor(true);
+      }}>{active?"Gérer":"Ouvrir"}</Button>);
 
   return <Card role="region" aria-labelledby={titleId} className="min-w-0 gap-3 p-4 sm:p-5">
     <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1.5">
@@ -97,48 +93,44 @@ function IntakeCard({kind,team,refresh}:{kind:Kind;team:TeamData;refresh:()=>Pro
     </div>
     {team.config&&<div className="grid min-w-0 gap-1 text-sm">
       {person?<p className="wrap-anywhere"><span className="text-muted-foreground">Référent</span> · {person.name}</p>:
-        <p className="text-muted-foreground">{eligible.length?"Référent à choisir":"Aucun référent habilité aux décisions pastorales."}</p>}
+        <p className="text-muted-foreground">Référent à choisir</p>}
       {needsCeremony&&<p className="text-muted-foreground">Aucune cérémonie à venir ouverte aux inscriptions.</p>}
     </div>}
     <div className="mt-auto grid w-full min-w-0 gap-2">
       <PublicFormActions kind={kind} active={active} managementButton={managementButton}/>
       <p role="status" className={notice?"footnote":"sr-only"}>{notice}</p>
     </div>
-    {team.config&&editor==="recipient"&&<IntakeDialog kind={kind} active={active} recipient={recipient} people={eligible}
-      onPermissions={()=>setEditor("permissions")} close={close} saved={saved}/>}
-    {team.config&&editor==="permissions"&&<TeamPermissionsDialog people={team.people} close={close} saved={async()=>{
-      await refresh();
-      setEditor("recipient");
-    }}/>}
+    {team.config&&editor&&<IntakeDialog kind={kind} active={active} recipient={recipient} people={team.people}
+      close={close} saved={saved}/>}
   </Card>;
 }
 
-function IntakeDialog({kind,active,recipient,people,close,saved,onPermissions}:{
+function IntakeDialog({kind,active,recipient,people,close,saved}:{
   kind:Kind;active:boolean;recipient:number|null;people:TeamPerson[];close:()=>void;
-  saved:(message:string)=>Promise<void>;onPermissions:()=>void;
+  saved:(message:string)=>Promise<void>;
 }){
-  const [selection,setSelection]=useState(recipient?String(recipient):null);
+  const onlyRecipient=people.length===1?people[0]:undefined;
+  const defaultRecipient=recipient??onlyRecipient?.id;
+  const [selection,setSelection]=useState(defaultRecipient===undefined?null:String(defaultRecipient));
   const help=useId();
   const closing=active&&selection==="";
   const options=people.map(person=>({value:String(person.id),label:teamAccountLabel(person)}));
   if(active)options.push({value:"",label:"Aucun · fermer les inscriptions"});
   const label=closing?"Fermer les inscriptions":active?"Enregistrer":"Ouvrir les inscriptions";
 
-  return <EditorDialog title={programs[kind]} description={active?"Ce formulaire accepte des inscriptions.":"Choisissez qui recevra les nouvelles inscriptions."} close={close}>
+  return <EditorDialog title={programs[kind]} description={active?"Inscriptions ouvertes":"Ouverture des inscriptions"} close={close}>
     <DataForm label={label} secondaryAction={<Button type="button" variant="outline" onClick={close}>Annuler</Button>}
       onSubmit={async()=>{
         if(selection===null)throw Error("Choisissez un référent pour ouvrir les inscriptions.");
         await api("/equipe/reception",{kind,recipient:closing?null:Number(selection),expectedRecipient:recipient});
         await saved(closing?"Inscriptions fermées.":active?"Référent mis à jour.":"Inscriptions ouvertes. Vous pouvez partager le lien.");
       }}>
-      <Field label="Référent des inscriptions"><FormSelect options={options} value={selection} onValueChange={setSelection}
-        aria-describedby={help} placeholder="Choisir un référent…"/></Field>
+      {!active&&onlyRecipient?
+        <p>Les inscriptions seront envoyées à <strong>{onlyRecipient.name}</strong>.</p>:
+        <Field label="Référent des inscriptions"><FormSelect options={options} value={selection} onValueChange={setSelection}
+          aria-describedby={help} placeholder="Choisir un référent…"/></Field>}
       <p id={help} className="footnote">{closing?"Le lien public affichera que les inscriptions sont fermées. Les dossiers déjà reçus restent accessibles.":
         active?"Ce réglage s’applique aux nouvelles inscriptions.":"Le formulaire public acceptera les inscriptions dès l’ouverture."}</p>
-      {kind!=="enfants"&&!closing&&<div className="grid gap-1 justify-items-start">
-        <p className="footnote">Le référent doit pouvoir consigner les décisions pastorales.</p>
-        <Button type="button" variant="link" className="min-h-11 px-0 md:min-h-8" onClick={onPermissions}>Habiliter un membre</Button>
-      </div>}
     </DataForm>
   </EditorDialog>;
 }
