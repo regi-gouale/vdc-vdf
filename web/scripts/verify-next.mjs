@@ -360,8 +360,11 @@ try{
           const response=await call(endpoint,undefined,cookie);
           assert.equal(response.status,200);
           const result=await response.json();
-          if(j%2) assert.deepEqual(result.cases.map(row=>row.id),["couple"]);
-          else assert.equal("notes" in result,cookie===ruth);
+          if(j%2){
+            const visible=result.cases.map(row=>row.id==="couple"?row.id:row.title).sort();
+            const expected=cookie===ruth?["Inès Martin","Inès Martin & Noé Bernard","couple"]:["couple"];
+            assert.deepEqual(visible,expected);
+          }else assert.equal("notes" in result,cookie===ruth);
           durations.push(performance.now()-started);
         }
       }));
