@@ -1,4 +1,5 @@
 import type {Database} from "./d1.ts";
+import {effectivePermissions,permissionKeys} from "../lib/workspace-access.ts";
 import {z} from "zod";
 import {accountEmail,accountPassword,createCollaborator,displayName} from "./accounts.ts";
 import {removeTeamMember} from "./member-removal.ts";
@@ -15,7 +16,7 @@ async function birthdayList(db:Database,day:string) {
 export async function team(db:Database,m:Member) {
   const currentDay=today();
   const [config,people,assignments,birthdays,ceremonies]=await Promise.all([
-    settings(db),all<TeamPerson>(db,`SELECT m.id,m.name,m.director,m.deputy,m.pastoral,p.version AS photo_version${m.director?",m.email":""}
+    settings(db),all<TeamPerson & {workspace_permissions?:string|null}>(db,`SELECT m.id,m.name,m.director,m.deputy,m.pastoral,p.version AS photo_version${m.director?",m.email,m.workspace_permissions":""}
       FROM member m LEFT JOIN member_photo p ON p.member_id=m.id WHERE m.removed_at IS NULL ORDER BY m.name`),
     all<{member_id:number;name:string;pole:string;role:string}>(db,"SELECT a.*,m.name FROM assignment a JOIN member m ON m.id=a.member_id WHERE m.removed_at IS NULL ORDER BY m.name"),
     birthdayList(db,currentDay),all<Ceremony>(db,"SELECT id,day,place,open FROM ceremony ORDER BY (day<?),day",currentDay),
@@ -26,7 +27,8 @@ export async function team(db:Database,m:Member) {
     regularisation:acceptsApplications("regularisation",config?.regularisation_intake,hasPublicCeremony),
     enfants:acceptsApplications("enfants",config?.child_intake,hasPublicCeremony),
   };
-  return {people,assignments,birthdays,ceremonies,intake,hasPublicCeremony,
+  return {people:people.map(({workspace_permissions,...person})=>m.director?{...person,
+    permissions:effectivePermissions(person.director,assignments.filter(row=>row.member_id===person.id).map(row=>row.pole),workspace_permissions??null)}:person),assignments,birthdays,ceremonies,intake,hasPublicCeremony,
     manage:!!(m.director||m.deputy&&config?.delegate),config:m.director?config:null};
 }
 const personId=z.number().int().positive();
@@ -58,6 +60,15 @@ async function updateFormReception(db:Database,input:Record<string,unknown>){
 const collaboratorSchema=z.strictObject({name:displayName.optional(),email:accountEmail,password:accountPassword});
 
 export async function teamUpdate(db:Database,m:Member,userId:string,op:string,input:Record<string,unknown>){
+  if(op==="permissions"){
+    if(!m.director)throw forbidden();
+    const keys=z.enum(permissionKeys);
+    const {target,permissions}=z.strictObject({target:personId,permissions:z.array(keys).max(permissionKeys.length)}).parse(input);
+    const result=await execute(db,"UPDATE member SET workspace_permissions=? WHERE id=? AND director=0 AND removed_at IS NULL RETURNING id",
+      JSON.stringify([...new Set(permissions)]),target).first();
+    if(!result)throw invalid("Sélectionnez un membre actif.");
+    return;
+  }
   if(op==="nom"){
     const {name}=z.strictObject({name:displayName.min(1,"Saisissez votre nom d’affichage.")}).parse(input);
     const [,member]=await db.batch([

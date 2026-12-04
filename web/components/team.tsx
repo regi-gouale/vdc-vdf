@@ -4,6 +4,7 @@ import {parseAsStringEnum,useQueryState} from "nuqs";
 import {IconCake,IconCamera,IconChevronRight,IconInbox,IconLock,IconShieldCheck,IconSitemap,IconUser,IconUserPlus} from "@tabler/icons-react";
 import {addMonths,format,getDaysInMonth,isValid,parse} from "date-fns";
 import {fr} from "date-fns/locale/fr";
+import {permissionKeys,permissionLabels} from "@/lib/workspace-access";
 import {api} from "@/lib/api";
 import type {Member} from "@/lib/types";
 import {DataForm,Field,FormSelect,text} from "./forms";
@@ -134,6 +135,17 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
       </DataForm>:<div className="grid gap-5">
         <MemberDetails person={selectedPerson} assignments={data.assignments} canManage={data.manage}
           saved={async()=>{await finish("Affectations enregistrées.");closeMember();}}/>
+        {!!member.director&&!selectedPerson.director&&<DataForm label="Enregistrer les accès" onSubmit={async form=>{
+          await api("/equipe/permissions",{target:selectedPerson.id,permissions:permissionKeys.filter(key=>form.has(key))});
+          await finish("Accès enregistrés.");closeMember();
+        }}>
+          {["Menus de l’espace de travail","Raccourcis du compte"].map((legend,index)=><fieldset key={legend} className="grid gap-2">
+            <legend className="mb-2 font-semibold">{legend}</legend>
+            {permissionKeys.filter(key=>Number(key.endsWith("Shortcut"))===index).map(key=><label key={key} className="flex items-center gap-2">
+              <input type="checkbox" name={key} defaultChecked={selectedPerson.permissions?.includes(key)}/>{permissionLabels[key]}
+            </label>)}
+          </fieldset>)}
+        </DataForm>}
         {!!member.director&&!selectedPerson.director&&<div className="border-t pt-4">
           <Button type="button" variant="outline" className="min-h-11 text-destructive hover:text-destructive"
             onClick={()=>setConfirmRemoval(true)}>Retirer de l’équipe</Button>

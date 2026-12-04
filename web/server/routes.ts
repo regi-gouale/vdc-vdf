@@ -14,5 +14,5 @@ export function permitted(route:string,method:string) {
   if(isRoute(`vdc/dossiers/${caseId}`,route))return method==="GET";
   if(isRoute(`vdc/dossiers/${caseId}/${actions}`,route))return method==="POST";
   if(isRoute("vdc/equipe/photo/[1-9][0-9]{0,14}",route))return method==="GET";
-  return method==="POST"&&isRoute("vdc/equipe/(?:anniversaire|organigramme|delegation|reception|ceremonie|photo|compte|inviter|retirer|habilitation|nom)",route);
+  return method==="POST"&&isRoute("vdc/equipe/(?:permissions|anniversaire|organigramme|delegation|reception|ceremonie|photo|compte|inviter|retirer|habilitation|nom)",route);
 }

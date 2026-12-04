@@ -5,7 +5,7 @@ export interface Member {
   birth_day:number|null; birth_month:number|null; show_birthday:number;
 }
 export interface Person { id:number; name:string; director:number; deputy:number; pastoral:number }
-export interface TeamPerson extends Person { photo_version:string|null; email?:string }
+export interface TeamPerson extends Person { permissions?:import("./workspace-access").Permission[]; photo_version:string|null; email?:string }
 export interface Ceremony { id:string; day:string; place:string; open:number }
 export interface Settings {
   delegate:number; fiances_intake:number|null; regularisation_intake:number|null; child_intake:number|null;

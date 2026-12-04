@@ -4,7 +4,7 @@ import Link from "next/link";
 import {useRouter} from "next/navigation";
 import {parseAsStringEnum,useQueryState} from "nuqs";
 import {IconArrowRight,IconCalendarEvent,IconCake,IconChevronDown,IconFolder,IconHeartHandshake,IconPlus} from "@tabler/icons-react";
-import {sections,caseSection,type Section} from "@/lib/workspace-access";
+import {sections,caseSection,type Permission,type Section} from "@/lib/workspace-access";
 import {api,ApiError} from "@/lib/api";
 import {authClient} from "@/lib/auth-client";
 import {dateFr,kindSchema,kinds,programs,stages,today,type Kind} from "@/lib/domain";
@@ -31,11 +31,12 @@ import {Separator} from "./ui/separator";
 import {SidebarInset, SidebarProvider, SidebarTrigger} from "./ui/sidebar";
 import {Skeleton} from "./ui/skeleton";
 import {Table as UiTable, TableBody, TableCell, TableHead, TableHeader, TableRow} from "./ui/table";
+import {ProfilePhotoEditor} from "./profile-photo-editor";
 import {AppSidebar,workspaceLabels} from "./app-sidebar";
 
 export type TeamData={people:TeamPerson[];assignments:{member_id:number;name:string;pole:string;role:string}[];
   birthdays:Birthday[];ceremonies:Ceremony[];intake:Record<Kind,boolean>;hasPublicCeremony:boolean;manage:boolean;config:Settings|null};
-type Space={access:Section[];families?:number;member:Member;cases:DossierRow[];team:TeamData};
+type Space={openFormCount?:number;permissions:Permission[];access:Section[];families?:number;member:Member;cases:DossierRow[];team:TeamData};
 function Brand(){
   return <Link href="/inscriptions/" className="public-brand">
     <span className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground"><IconHeartHandshake size={20}/></span>
@@ -123,12 +124,14 @@ function Internal({page}:{page:string}){
   if(!space)return <PublicShell>{error?<div className="stack">
     <ErrorNotice error={error}/><Button className="justify-self-start" onClick={()=>{setError("");setRetry(attempt=>attempt+1);}}>Réessayer</Button>
   </div>:<div role="status" aria-label="Chargement de l’espace équipe" className="space-y-4 p-6"><Skeleton className="h-10 w-44"/><Skeleton className="h-48 w-full"/></div>}</PublicShell>;
-  const {member,cases,team,access}=space;
-  const active=page==="jour-j"||page==="dossiers"? cases.find(row=>row.id===currentCase)?.kind==="enfants"?"enfants":"couples":page;
+  const {member,cases,team,access,permissions}=space;
+  const pole=page==="admin-com"?"formulaires":page==="departement"?"equipe":undefined;
+  const required:Permission|undefined=pole??({formulaires:"formsShortcut",equipe:"teamShortcut",parametres:"settingsShortcut","ma-photo":"photoShortcut",home:"home"} as Record<string,Permission>)[page]??(page in sections?page as Section:undefined);
+  const active=pole??(page==="jour-j"||page==="dossiers"? cases.find(row=>row.id===currentCase)?.kind==="enfants"?"enfants":"couples":page);
   const logout=async()=>{await authClient.signOut();router.replace("/connexion/");};
   const register=(kind:Kind)=>void setApplication(kind);
   return <SidebarProvider>
-    <AppSidebar access={access} page={active} person={team.people.find(person=>person.id===member.id)??{...member,photo_version:null}} logout={()=>void logout()}/>
+    <AppSidebar access={permissions} page={active} person={team.people.find(person=>person.id===member.id)??{...member,photo_version:null}} logout={()=>void logout()}/>
     <SidebarInset className="w-auto min-w-0 overflow-clip md:peer-data-[variant=inset]:rounded-2xl">
       <header className="workspace-bar">
         <SidebarTrigger aria-label="Basculer la navigation" className="min-h-11 min-w-11 rounded-xl focus-visible:outline-none md:min-h-8 md:min-w-8"/>
@@ -136,11 +139,11 @@ function Internal({page}:{page:string}){
         <Breadcrumb><BreadcrumbList>
           <BreadcrumbItem className="hidden sm:inline-flex">Espace de travail</BreadcrumbItem>
           <BreadcrumbSeparator className="hidden sm:block"/>
-          <BreadcrumbItem><BreadcrumbPage>{workspaceLabels[page]||"VDC / VDF"}</BreadcrumbPage></BreadcrumbItem>
+          <BreadcrumbItem><BreadcrumbPage>{({formulaires:"Formulaires",equipe:"Équipe","ma-photo":"Ma photo"} as Record<string,string>)[page]||workspaceLabels[pole??page]||"VDC / VDF"}</BreadcrumbPage></BreadcrumbItem>
         </BreadcrumbList></Breadcrumb>
       </header>
       <div className="workspace-content">
-      {(page in sections&&!access.includes(page as Section))||(application&&!access.includes(caseSection(application)))?<ErrorNotice error="Votre compte n’a pas accès à ce pôle."/>:application?<Application key={application} kind={application} internal initialCeremony={ceremony}
+      {page==="home"&&!permissions.includes("home")?<Card className="panel"><h1>Espace de travail</h1><p>Retrouvez vos accès dans la navigation et dans le menu de votre compte.</p></Card>:(required&&!permissions.includes(required))||(application&&!access.includes(caseSection(application)))?<ErrorNotice error="Votre compte n’a pas accès à ce pôle."/>:application?<Application key={application} kind={application} internal initialCeremony={ceremony}
         back={()=>void setApplication(null)}
         created={id=>{
           notifySuccess(id?"Inscription enregistrée.":"Inscription enregistrée. Le dossier est disponible pour le référent.");
@@ -150,8 +153,11 @@ function Internal({page}:{page:string}){
       page==="couples"?<Formations directory={access.includes("repertoire-couples")} cases={cases} allCases={!!member.director} register={register}/>:
       page==="repertoire-couples"?<CoupleDirectory/>:
       page==="enfants"?<Children cases={cases} team={team} member={member} refresh={refresh} register={id=>{void setCeremony(id);register("enfants");}}/>:
-      page==="equipe"?<Team data={team} member={member} refresh={refresh}/>:
-      page==="formulaires"?<FormCatalog team={team} refresh={refresh}/>:
+      page==="ma-photo"?<Card className="panel"><h1>Ma photo</h1><ProfilePhotoEditor person={team.people.find(person=>person.id===member.id)!} saved={async message=>{await refresh();notifySuccess(message);}}/></Card>:
+      pole==="formulaires"&&!permissions.includes("formsShortcut")?<Card className="panel"><h1>Admin et Com</h1><p>Formulaires ouverts aux inscriptions · {space.openFormCount}</p></Card>:
+      pole==="equipe"&&!permissions.includes("teamShortcut")?<Card className="panel"><h1>Vie du département</h1><h2>Anniversaires à venir</h2><BirthdayList birthdays={team.birthdays}/></Card>:
+      page==="equipe"||pole==="equipe"?<Team data={team} member={member} refresh={refresh}/>:
+      page==="formulaires"||pole==="formulaires"?<FormCatalog team={team} refresh={refresh}/>:
       page==="parametres"?<TeamSettings data={team} member={member} refresh={refresh}/>:
       <CaseScreen key={currentCase} people={team.people} field={page==="jour-j"}/>}
     </div></SidebarInset>
