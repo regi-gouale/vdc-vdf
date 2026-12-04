@@ -4,6 +4,7 @@ import Link from "next/link";
 import {useRouter} from "next/navigation";
 import {parseAsStringEnum,useQueryState} from "nuqs";
 import {IconArrowRight,IconCalendarEvent,IconCake,IconChevronDown,IconFolder,IconHeartHandshake,IconPlus} from "@tabler/icons-react";
+import {sections,caseSection,type Section} from "@/lib/workspace-access";
 import {api,ApiError} from "@/lib/api";
 import {authClient} from "@/lib/auth-client";
 import {dateFr,kindSchema,kinds,programs,stages,today,type Kind} from "@/lib/domain";
@@ -33,7 +34,7 @@ import {AppSidebar,workspaceLabels} from "./app-sidebar";
 
 export type TeamData={people:TeamPerson[];assignments:{member_id:number;name:string;pole:string;role:string}[];
   birthdays:Birthday[];ceremonies:Ceremony[];intake:Record<Kind,boolean>;hasPublicCeremony:boolean;manage:boolean;config:Settings|null};
-type Space={member:Member;cases:DossierRow[];team:TeamData};
+type Space={access:Section[];families?:number;member:Member;cases:DossierRow[];team:TeamData};
 function Brand(){
   return <Link href="/inscriptions/" className="public-brand">
     <span className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground"><IconHeartHandshake size={20}/></span>
@@ -122,32 +123,32 @@ function Internal({page}:{page:string}){
   if(!space)return <PublicShell>{error?<div className="stack">
     <ErrorNotice error={error}/><Button className="justify-self-start" onClick={()=>{setError("");setRetry(attempt=>attempt+1);}}>Réessayer</Button>
   </div>:<div role="status" aria-label="Chargement de l’espace équipe" className="space-y-4 p-6"><Skeleton className="h-10 w-44"/><Skeleton className="h-48 w-full"/></div>}</PublicShell>;
-  const {member,cases,team}=space;
+  const {member,cases,team,access}=space;
   const active=page==="jour-j"||page==="dossiers"? cases.find(row=>row.id===currentCase)?.kind==="enfants"?"enfants":"couples":page;
   const logout=async()=>{await authClient.signOut();router.replace("/connexion/");};
   const register=(kind:Kind)=>{setRegistrationNotice("");void setApplication(kind);};
   return <SidebarProvider>
-    <AppSidebar page={active} person={team.people.find(person=>person.id===member.id)??{...member,photo_version:null}} logout={()=>void logout()}/>
+    <AppSidebar access={access} page={active} person={team.people.find(person=>person.id===member.id)??{...member,photo_version:null}} logout={()=>void logout()}/>
     <SidebarInset className="w-auto min-w-0 overflow-clip md:peer-data-[variant=inset]:rounded-2xl">
       <header className="workspace-bar">
         <SidebarTrigger aria-label="Basculer la navigation" className="min-h-11 min-w-11 rounded-xl focus-visible:outline-none md:min-h-8 md:min-w-8"/>
         <Separator orientation="vertical" className="mx-1 h-4 data-vertical:self-center"/>
         <Breadcrumb><BreadcrumbList>
-          <BreadcrumbItem className="hidden sm:inline-flex">Espace équipe</BreadcrumbItem>
+          <BreadcrumbItem className="hidden sm:inline-flex">Espace de travail</BreadcrumbItem>
           <BreadcrumbSeparator className="hidden sm:block"/>
           <BreadcrumbItem><BreadcrumbPage>{workspaceLabels[page]||"VDC / VDF"}</BreadcrumbPage></BreadcrumbItem>
         </BreadcrumbList></Breadcrumb>
       </header>
       <div className="workspace-content">
       {!application&&registrationNotice&&<p className="notice" role="status">{registrationNotice}</p>}
-      {application?<Application key={application} kind={application} internal initialCeremony={ceremony}
+      {(page in sections&&!access.includes(page as Section))||(application&&!access.includes(caseSection(application)))?<ErrorNotice error="Votre compte n’a pas accès à ce pôle."/>:application?<Application key={application} kind={application} internal initialCeremony={ceremony}
         back={()=>void setApplication(null)}
         created={id=>{
           if(id){router.push(casePath(id));return;}
           setRegistrationNotice("Inscription enregistrée. Le dossier est disponible pour le référent.");
           void setApplication(null);
-        }}/>:page==="home"?<Home cases={cases} team={team} allCases={!!member.director} register={register}/>:
-      page==="couples"?<Formations cases={cases} allCases={!!member.director} register={register}/>:
+        }}/>:page==="home"?<Home access={access} families={space.families??0} cases={cases} team={team} allCases={!!member.director} register={register}/>:
+      page==="couples"?<Formations directory={access.includes("repertoire-couples")} cases={cases} allCases={!!member.director} register={register}/>:
       page==="repertoire-couples"?<CoupleDirectory/>:
       page==="enfants"?<Children cases={cases} team={team} member={member} refresh={refresh} register={id=>{void setCeremony(id);register("enfants");}}/>:
       page==="equipe"?<Team data={team} member={member} refresh={refresh}/>:
@@ -175,26 +176,33 @@ function CoupleIntakeMenu({register}:{register:(kind:Kind)=>void}){
     </DropdownMenuContent>
   </DropdownMenu>;
 }
-function Home({cases,team,allCases,register}:{cases:DossierRow[];team:TeamData;allCases:boolean;register:(kind:Kind)=>void}){
+function Home({cases,team,allCases,register,access,families}:{access:Section[];families:number;cases:DossierRow[];team:TeamData;allCases:boolean;register:(kind:Kind)=>void}){
   const open=cases.filter(row=>row.stage<6
     &&(row.kind!=="enfants"||row.presence!=="present"||row.certificate!=="given")).slice(0,12);
   const day=today();
   const next=cases.filter(row=>row.blessing_day&&row.blessing_day>=day)
     .sort((first,second)=>first.blessing_day!.localeCompare(second.blessing_day!))[0];
-  return <><header className="page-heading"><div><h1>Accueil</h1><p className="page-description">{dateFr(today())}</p></div>
-    <CoupleIntakeMenu register={register}/></header>
+  return <><header className="page-heading"><div><h1>Tableau de bord</h1><p className="page-description">{dateFr(today())}</p></div>
+    {access.includes("couples")&&<CoupleIntakeMenu register={register}/>}</header>
+    {allCases&&<Card className="panel"><h2>Synthèse du département</h2><ul className="grid gap-3 sm:grid-cols-2">{(Object.entries({
+      couples:cases.filter(row=>row.kind!=="enfants").length+" dossiers de mariage",
+      "repertoire-couples":families+" familles au répertoire",
+      formulaires:Object.values(team.intake).filter(Boolean).length+" formulaires ouverts",
+      enfants:team.ceremonies.filter(event=>event.day>=day).length+" cérémonies à venir",
+      equipe:team.people.length+" membres",
+    }) as [Section,string][]).map(([key,value])=><li key={key}><Link className="case-link" href={"/"+key+"/"}>{sections[key].label}</Link><small className="block">{value}</small></li>)}</ul></Card>}
     <Card className="panel dashboard-tasks">
       <h2>{allCases?"Prochaines actions de l’équipe":"Vos prochaines actions"}</h2>
       {open.length?<Table cols={["Dossier","Prochaine action","Référent","Échéance"]}>{open.map(row=><TableRow key={row.id} role="row"><NameCell row={row} program/><Cell label="Prochaine action">{row.action}</Cell><Cell label="Référent">{row.ref_name}</Cell><Cell label="Échéance">{row.due?dateFr(row.due):"—"}</Cell></TableRow>)}</Table>:
         <Empty><EmptyHeader><EmptyMedia variant="icon"><IconFolder/></EmptyMedia><EmptyTitle>Aucun dossier à suivre</EmptyTitle><EmptyDescription>{allCases?"Les dossiers en cours de l’équipe apparaîtront ici.":"Les dossiers qui vous sont affectés apparaîtront ici."}</EmptyDescription></EmptyHeader></Empty>}
     </Card>
     <div className="split-grid equal stretch">
-      <Card className="panel"><h2 className="flex items-center gap-2"><IconCalendarEvent size={18} aria-hidden/> Prochaine bénédiction</h2>
+      {access.includes("couples")&&<Card className="panel"><h2 className="flex items-center gap-2"><IconCalendarEvent size={18} aria-hidden/> Prochaine bénédiction</h2>
         {next?<div className="grid gap-2">
           <p><strong>{dateFr(next.blessing_day)}</strong> <span className="footnote">· {next.title}</span></p>
           <Link className="back" href={fieldPath(next.id)}>Liste du jour J <IconArrowRight className="size-4" aria-hidden/></Link>
-        </div>:<p className="footnote">{allCases?"Aucune date confirmée.":"Aucune date confirmée dans vos dossiers."}</p>}</Card>
-      <Card className="panel"><h2 className="flex items-center gap-2"><IconCake size={18} aria-hidden/> Anniversaires de l’équipe</h2><BirthdayList birthdays={team.birthdays}/></Card>
+        </div>:<p className="footnote">{allCases?"Aucune date confirmée.":"Aucune date confirmée dans vos dossiers."}</p>}</Card>}
+      {access.includes("equipe")&&<Card className="panel"><h2 className="flex items-center gap-2"><IconCake size={18} aria-hidden/> Anniversaires de l’équipe</h2><BirthdayList birthdays={team.birthdays}/></Card>}
     </div></>;
 }
 export function BirthdayList({birthdays,highlightToday=false}:{birthdays:Birthday[];highlightToday?:boolean}){
@@ -209,11 +217,11 @@ export function BirthdayList({birthdays,highlightToday=false}:{birthdays:Birthda
     </li>)}</ul>:
     <p className="footnote">Aucun anniversaire dans les 30 prochains jours.</p>;
 }
-function Formations({cases,allCases,register}:{cases:DossierRow[];allCases:boolean;register:(kind:Kind)=>void}){
+function Formations({cases,allCases,register,directory}:{directory:boolean;cases:DossierRow[];allCases:boolean;register:(kind:Kind)=>void}){
   const [filter,setFilter]=useQueryState("parcours",parseAsStringEnum(["fiances","regularisation"]));
   const rows=cases.filter(row=>row.kind!=="enfants"&&(!filter||row.kind===filter));
   return <><header className="page-heading"><div><h1>Formations</h1></div>
-    <div className="actions shrink-0"><CoupleIntakeMenu register={register}/><Link href={directoryPath} className={cn(buttonVariants({variant:"outline"}),"min-h-11 md:min-h-8")}>Familles</Link></div></header>
+    <div className="actions shrink-0"><CoupleIntakeMenu register={register}/>{directory&&<Link href={directoryPath} className={cn(buttonVariants({variant:"outline"}),"min-h-11 md:min-h-8")}>Familles</Link>}</div></header>
     <Card className="panel"><div className="heading items-center"><h2>{allCases?"Tous les dossiers":"Dossiers suivis"}</h2><div className="w-full sm:w-36">
       <Field label="Parcours"><FormSelect value={filter??""}
         onValueChange={value=>void setFilter(value==="fiances"||value==="regularisation"?value:null)}
