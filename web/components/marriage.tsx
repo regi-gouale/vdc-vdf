@@ -1,7 +1,8 @@
 "use client";
+import {MarriageEmpty} from "./marriage-empty";
 import {Checkbox} from "./ui/checkbox";
 import {useEffect,useLayoutEffect,useState} from "react";
-import {IconExternalLink,IconCheck,IconChevronRight,IconCircleDot,IconArrowRight,IconSearch} from "@tabler/icons-react";
+import {IconUsers,IconExternalLink,IconCheck,IconChevronRight,IconCircleDot,IconArrowRight,IconSearch} from "@tabler/icons-react";
 import Link from "next/link";
 import {parseAsString,parseAsStringEnum,useQueryState,useQueryStates} from "nuqs";
 import {createStore,useStore} from "zustand";
@@ -90,7 +91,8 @@ export function MarriageSettings(){
 }
 
 export function Marriage({member,cases,register,refresh}:{member:Member;cases:DossierRow[];register:(kind:Kind)=>void;refresh:()=>Promise<void>}){
-  const [catalogue,setCatalogue]=useState<Pick<Training,"name"|"audience">[]>([]);
+  const [loadedCatalogue,setCatalogue]=useState<Pick<Training,"name"|"audience">[]>();
+  const catalogue=loadedCatalogue??[];
   const formations=catalogue.map(f=>f.name);
   const [attach,setAttach]=useState<DossierRow>();
   const [flows,setFlows]=useState<Record<MarriageKind,Workflow>>();
@@ -131,16 +133,21 @@ export function Marriage({member,cases,register,refresh}:{member:Member;cases:Do
   return <><header className="page-heading"><h1>Mariage</h1><div className="actions">
     <CoupleIntakeMenu register={register} label="Nouveau dossier"/></div></header>
     <Tabs value={tab} onValueChange={selectTab}><TabsList className="h-auto max-w-full flex-wrap justify-start gap-y-2 [&>button]:flex-none" variant="line" aria-label="Activité mariage"><TabsTrigger value="couples">Suivi des couples</TabsTrigger><TabsTrigger value="preparation">Préparation de la formation</TabsTrigger><TabsTrigger value="formation">Session de formation</TabsTrigger></TabsList>
-    <TabsContent value="preparation"><TrainingPreparation selected={formation} setSelected={selectFormation}/></TabsContent><TabsContent value="formation"><MarriageSession formation={formation} session={session} selectFormation={selectFormation}/></TabsContent><TabsContent value="couples">
+    <TabsContent value="preparation"><TrainingPreparation selected={formation} setSelected={selectFormation}/></TabsContent><TabsContent value="formation"><MarriageSession openPreparation={()=>selectTab("preparation")} formation={formation} session={session} selectFormation={selectFormation}/></TabsContent><TabsContent value="couples">
     {error&&<div><ErrorNotice error={error}/><Button variant="outline" onClick={()=>{setError("");setReload(v=>v+1);void refresh().catch(e=>setError(e.message));}}>Recharger le suivi</Button></div>}
-    <div className="grid items-start gap-4 md:grid-cols-[minmax(14rem,1fr)_2fr]">
+    {!cases.some(c=>c.kind!=="enfants")&&!formation&&!error?<MarriageEmpty icon={<IconUsers/>} title="Aucun couple à suivre" description="Les dossiers des fiancés et des couples en régularisation apparaîtront ici après leur inscription.">
+      {loadedCatalogue&&(formations.length?<CoupleIntakeMenu register={register} label="Inscrire un couple"/>:<Button variant="outline" onClick={()=>selectTab("preparation")}>Préparer une formation</Button>)}
+    </MarriageEmpty>:<div className="grid items-start gap-4 md:grid-cols-[minmax(14rem,1fr)_2fr]">
       <section aria-label="Couples" className="min-w-0 rounded-xl border bg-card p-2">
     <div className="mx-1 mb-3 min-w-0"><Field label="Formation"><FormSelect value={formation??""} onValueChange={value=>selectFormation(value||null)}
       options={[{value:"",label:"Toutes les formations"},...Array.from(new Set([...formations,...(formation?[formation]:[])])).map(name=>({value:name,label:name}))]}/></Field></div>
       <div className="relative m-1 mb-2"><IconSearch size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"/>
       <Input type="search" className="pl-9" aria-label="Rechercher un couple" placeholder="Rechercher un couple…" value={search} onChange={e=>setSearch(e.target.value)}/></div>
       <div className="max-h-64 overflow-auto md:max-h-[68vh]">{couples.map(r=><button key={r.id} aria-pressed={row.id===r.id} className="flex w-full items-center gap-3 border-b px-3 py-3 text-left hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary last:border-b-0 aria-pressed:rounded-lg aria-pressed:bg-primary/10" onClick={()=>void select(r.id)}>
-        <span className="min-w-0 flex-1"><strong className="block break-words">{r.title}</strong><small className="text-muted-foreground">{programs[r.kind]}</small></span>{row.id===r.id?<span className="couple-rings" aria-hidden="true"/>:<IconChevronRight aria-hidden="true" size={16} className="w-7 shrink-0 text-muted-foreground"/>}</button>)}{!row&&<p className="p-3">{search.trim()?"Aucun couple trouvé. Essayez un autre nom ou effacez la recherche.":formation?"Aucun couple inscrit à cette formation.":"Aucun dossier de couple à afficher."}</p>}</div></section>
+        <span className="min-w-0 flex-1"><strong className="block break-words">{r.title}</strong><small className="text-muted-foreground">{programs[r.kind]}</small></span>{row.id===r.id?<span className="couple-rings" aria-hidden="true"/>:<IconChevronRight aria-hidden="true" size={16} className="w-7 shrink-0 text-muted-foreground"/>}</button>)}</div></section>
+      {!row&&!error&&<MarriageEmpty icon={search.trim()?<IconSearch/>:<IconUsers/>} title={search.trim()?"Aucun couple trouvé":"Aucun couple inscrit à cette formation"} description={search.trim()?"Essayez un autre nom ou effacez votre recherche.":"Les inscriptions à cette formation apparaîtront ici."}>
+        {search.trim()?<Button variant="outline" onClick={()=>setSearch("")}>Effacer la recherche</Button>:<Button variant="outline" onClick={()=>selectFormation(null)}>Voir toutes les formations</Button>}
+      </MarriageEmpty>}
       {row&&<section className="min-w-0 rounded-xl border bg-card p-4 sm:p-5"><header className="grid gap-2 border-b pb-4 sm:flex sm:items-start sm:justify-between sm:gap-4">
         <div className="min-w-0 flex-1"><h2 className="text-xl font-bold">{row.title}</h2><p className="mt-1 text-sm text-muted-foreground">{programs[row.kind]}{!formation&&row.formation&&" · "+row.formation} · Référent : {row.ref_name}</p></div>
         <Link className={buttonVariants({variant:"outline",className:"min-h-11 justify-self-start sm:min-h-8"})} href={casePath(row)}><IconExternalLink/>Ouvrir le dossier</Link></header>
@@ -179,5 +186,5 @@ export function Marriage({member,cases,register,refresh}:{member:Member;cases:Do
             </div></li>;
           })}
         </ol>{status&&!status.next.length&&<p className="footnote mt-3">Aucune étape suivante prévue dans ce parcours.</p>}
-      </section>}</div></TabsContent></Tabs></>;
+      </section>}</div>}</TabsContent></Tabs></>;
 }

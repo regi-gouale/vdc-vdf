@@ -1,5 +1,6 @@
 "use client";
-import {IconDots,IconArrowDown,IconArrowUp,IconPencil,IconPlus,IconTrash} from "@tabler/icons-react";
+import {MarriageEmpty} from "./marriage-empty";
+import {IconChecklist,IconDots,IconArrowDown,IconArrowUp,IconPencil,IconPlus,IconTrash} from "@tabler/icons-react";
 import {DropdownMenu,DropdownMenuContent,DropdownMenuGroup,DropdownMenuLabel,DropdownMenuSeparator,DropdownMenuItem,DropdownMenuTrigger} from "./ui/dropdown-menu";
 import {Checkbox} from "./ui/checkbox";
 import {useEffect,useState} from "react";
@@ -62,15 +63,17 @@ export function TrainingPreparation({selected,setSelected}:{selected:string|null
   }
   return <section className="grid min-w-0 gap-5">
     <div className="grid gap-3">
-      <div className="flex flex-wrap items-end gap-3">
+      {active&&<div className="flex flex-wrap items-end gap-3">
         {active&&<div className="min-w-0 w-full sm:max-w-sm"><Field label="Formation"><FormSelect value={active.name} onValueChange={value=>void setSelected(value)} options={(rows??[]).map(r=>({value:r.name,label:r.name}))}/></Field></div>}
         <Button variant="outline" disabled={!rows||busy} onClick={()=>setEditor("new")}><IconPlus/>Créer une formation</Button>
-      </div>
+      </div>}
       {active?<><p className="text-sm text-muted-foreground">{audiences[active.audience]} · {active.opens?"Ouverture des inscriptions le "+dateFr(active.opens):"Date d’ouverture à définir"}</p>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
           <button type="button" className="underline underline-offset-4" disabled={busy} onClick={()=>setEditor(active)}>Configurer les inscriptions</button>
           {active.opens&&(["fiances","regularisation"] as const).filter(k=>active.audience==="both"||active.audience===k).map(k=><Link className="underline underline-offset-4" href={"/inscriptions/"+k+"/?formation="+encodeURIComponent(active.name)} key={k}>Formulaire · {audiences[k]}</Link>)}
-        </div></>:<p>{rows?"Créez la première formation pour préparer les inscriptions.":"Chargement des formations…"}</p>}
+        </div></>:!error&&(rows?<MarriageEmpty icon={<IconChecklist/>} title="Aucune formation créée" description="Créez une formation pour préparer sa checklist et choisir la date d’ouverture des inscriptions.">
+          <Button onClick={()=>setEditor("new")}><IconPlus/>Créer une formation</Button>
+        </MarriageEmpty>:<p role="status">Chargement des formations…</p>)}
     </div>
     {error&&<div><ErrorNotice error={error}/><Button onClick={()=>{setError("");setRetry(r=>r+1);}}>Recharger</Button></div>}
     {active&&<Card className="panel"><div className="heading"><h2>Checklist de préparation</h2>

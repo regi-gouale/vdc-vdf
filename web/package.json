@@ -7,7 +7,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "next build --webpack",
+    "build": "next build --turbopack",
     "typecheck": "next typegen && tsc --noEmit",
     "db:local": "wrangler d1 migrations apply DB --local",
     "preview": "VDC_D1_LOCAL=1 node --env-file-if-exists=.dev.vars node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 4174",

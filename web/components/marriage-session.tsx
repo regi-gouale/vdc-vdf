@@ -1,6 +1,7 @@
 "use client";
+import {MarriageEmpty} from "./marriage-empty";
 import {Checkbox} from "./ui/checkbox";
-import {IconPlus,IconCheck,IconChevronRight} from "@tabler/icons-react";
+import {IconCalendar,IconPlus,IconCheck,IconChevronRight} from "@tabler/icons-react";
 import {useEffect,useState} from "react";
 import {api} from "@/lib/api";
 import {dateFr} from "@/lib/domain";
@@ -13,7 +14,7 @@ import {EditorDialog} from "./editor-dialog";
 import {Textarea} from "./ui/textarea";
 import {Button} from "./ui/button";
 
-export function MarriageSession({formation,session,selectFormation}:{formation:string|null;session:string|null;selectFormation:(name:string|null,session:string|null)=>void}){
+export function MarriageSession({formation,session,selectFormation,openPreparation}:{openPreparation:()=>void;formation:string|null;session:string|null;selectFormation:(name:string|null,session:string|null)=>void}){
   const [plan,setPlan]=useState<SessionPlanning>();
   const [adding,setAdding]=useState(false),[error,setError]=useState("");
   const [retry,setRetry]=useState(0);
@@ -29,10 +30,10 @@ export function MarriageSession({formation,session,selectFormation}:{formation:s
     if(currentFormation&&currentFormation!==formation)selectFormation(currentFormation,active?.id??null);
   },[currentFormation,formation,active?.id,selectFormation]);
   return <section className="session-planning grid min-w-0 gap-4">
-    <div className="flex flex-wrap items-end gap-3">
+    {!!plan?.formations.length&&<div className="flex flex-wrap items-end gap-3">
       {plan?.formations.length?<div className="w-full min-w-0 sm:max-w-sm"><Field label="Formation"><FormSelect value={currentFormation} onValueChange={value=>selectFormation(value,plan.sessions.find(s=>s.formation===value)?.id??null)} options={plan.formations.map(name=>({value:name,label:name}))}/></Field></div>:null}
-      <Button variant="outline" onClick={()=>setAdding(true)} disabled={!plan?.formations.length}><IconPlus/>Planifier une session</Button>
-    </div>
+      {!!sessions.length&&<Button variant="outline" onClick={()=>setAdding(true)}><IconPlus/>Planifier une session</Button>}
+    </div>}
     {error&&<div><ErrorNotice error={error}/><Button onClick={()=>{setError("");setRetry(r=>r+1);}}>Recharger le planning</Button></div>}
     {sessions.length?<div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(14rem,1fr)_2fr]">
       <section aria-label="Calendrier des sessions" className="grid min-w-0 gap-1 rounded-xl border p-2">
@@ -43,7 +44,9 @@ export function MarriageSession({formation,session,selectFormation}:{formation:s
         </button>)}
       </section>
     {active&&<SessionDetail key={active.id} planned={active} saved={notes=>setPlan(old=>old&&({...old,sessions:old.sessions.map(s=>s.id===active.id?{...s,notes}:s)}))}/>}
-    </div>:!error&&<p>{plan&&!plan.formations.length?"Créez une formation dans l’onglet Préparation de la formation.":plan?"Aucune session planifiée pour cette formation.":"Chargement du planning…"}</p>}
+    </div>:!error&&(plan?<MarriageEmpty icon={<IconCalendar/>} title={currentFormation?"Aucune session planifiée":"Aucune formation à planifier"} description={currentFormation?"Ajoutez une date au calendrier de cette formation pour commencer les préparatifs de la session.":"Créez d’abord la formation. Vous pourrez ensuite y ajouter les dates de ses sessions."}>
+      {currentFormation?<Button onClick={()=>setAdding(true)}><IconPlus/>Planifier une session</Button>:<Button variant="outline" onClick={openPreparation}>Préparer une formation</Button>}
+    </MarriageEmpty>:<p role="status">Chargement du planning…</p>)}
     {adding&&<EditorDialog title="Planifier une session" description="Rattachez la session à une formation du département." close={()=>setAdding(false)}>
       <DataForm label="Ajouter au planning" onSubmit={async form=>{
         const created=await api<PlannedSession>("/mariage/session",{action:"plan",...Object.fromEntries(form)});
