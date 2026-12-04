@@ -10,6 +10,7 @@ import {cn} from "@/lib/utils";
 import {EditorDialog} from "./editor-dialog";
 import {DateField} from "./date-field";
 import {DataForm,Field,text} from "./forms";
+import {notifySuccess} from "./ui/toast";
 import {Button,buttonVariants} from "./ui/button";
 import {Card} from "./ui/card";
 import {Checkbox} from "./ui/checkbox";
@@ -29,13 +30,12 @@ export function Ceremonies({events,canManage,refresh,back,fromForms=false}:{
   events:Ceremony[];canManage:boolean;refresh:()=>Promise<void>;back:()=>void;fromForms?:boolean;
 }){
   const [editor,setEditor]=useState<Ceremony|"new">();
-  const [notice,setNotice]=useState("");
   const currentDay=today();
   const upcoming=events.filter(event=>event.day>=currentDay).sort((a,b)=>a.day.localeCompare(b.day));
   const past=events.filter(event=>event.day<currentDay).sort((a,b)=>b.day.localeCompare(a.day));
   const edited=editor==="new"?undefined:editor;
   const close=()=>setEditor(undefined);
-  const edit=canManage?(event:Ceremony)=>{setNotice("");setEditor(event);}:undefined;
+  const edit=canManage?setEditor:undefined;
 
   return <>
     <header className="grid gap-2">
@@ -43,17 +43,16 @@ export function Ceremonies({events,canManage,refresh,back,fromForms=false}:{
         <Button variant="link" className="w-fit justify-start px-0" onClick={back}><IconArrowLeft aria-hidden/> Présentation des enfants</Button>}
       <div className="page-heading">
         <h1>Cérémonies</h1>
-        <CeremonyCreateButton canManage={canManage} open={()=>{setNotice("");setEditor("new");}}/>
+        <CeremonyCreateButton canManage={canManage} open={()=>setEditor("new")}/>
       </div>
     </header>
-    <p role="status" className={notice?"notice":"sr-only"}>{notice}</p>
     <div className="split-grid equal">
       <CeremonyList events={upcoming} edit={edit}/>
       <CeremonyList events={past} past edit={edit}/>
     </div>
     {canManage&&editor&&<CeremonyEditor event={edited} refresh={refresh} close={close} saved={()=>{
       close();
-      setNotice(edited?"Cérémonie mise à jour.":"Cérémonie créée.");
+      notifySuccess(edited?"Cérémonie mise à jour.":"Cérémonie créée.");
     }}/>}
   </>;
 }

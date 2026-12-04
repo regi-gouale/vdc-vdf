@@ -13,6 +13,7 @@ import type {CaseDetail,Person} from "@/lib/types";
 import {AnswerFields,answersFrom,casePath,DataForm,ErrorNotice,Field,fieldPath,FormSelect,knownFamilyOptions,text} from "./forms";
 import {RadioGroup, RadioGroupItem} from "./ui/radio-group";
 import {Checkbox} from "./ui/checkbox";
+import {notifySuccess} from "./ui/toast";
 import {Button,buttonVariants} from "./ui/button";
 import {Input} from "./ui/input";
 import {Textarea} from "./ui/textarea";
@@ -27,7 +28,7 @@ const periods=["avant","pendant","apres"] as const;
 
 export function CaseScreen({people,field}:{people:Person[];field:boolean}){
   const [id]=useQueryState("id");
-  const [item,setItem]=useState<CaseDetail>(),[error,setError]=useState(""),[notice,setNotice]=useState("");
+  const [item,setItem]=useState<CaseDetail>(),[error,setError]=useState("");
   const [readError,setReadError]=useState<{message:string;retryable:boolean}>();
   const [retry,setRetry]=useState(0);
   const [working,setWorking]=useState(false);
@@ -49,8 +50,11 @@ export function CaseScreen({people,field}:{people:Person[];field:boolean}){
   };
   const quick:Mutation=async(op,values)=>{
     if(working)return;
-    setWorking(true);setError("");setNotice("");
-    try{await mutate(op,values);setNotice(op==="check"?"":"Dossier mis à jour.");}
+    setWorking(true);setError("");
+    try{
+      await mutate(op,values);
+      if(op!=="check")notifySuccess("Dossier mis à jour.");
+    }
     catch(error){setError(error instanceof Error?error.message:"Action indisponible.");}
     finally{setWorking(false);}
   };
@@ -107,7 +111,7 @@ export function CaseScreen({people,field}:{people:Person[];field:boolean}){
         </div>
       </div>
     </header>
-    <ErrorNotice error={error}/>{notice&&<p className="notice" role="status">{notice}</p>}
+    <ErrorNotice error={error}/>
     {age?.check&&<p className="notice warning">À vérifier · L’enfant aura au moins deux ans le jour de la cérémonie.</p>}
     {item.blessing_day&&<div className="banner confirmed"><div><small>Date confirmée par les pasteurs</small><strong>{dateFr(item.blessing_day)} · {timeFr(item.blessing_time)}</strong><span>{item.blessing_place} · Consignée le {dateFr(item.date_confirmed_on)}</span></div><IconCheck className="seal" aria-hidden/></div>}
     {!complete&&<div className="banner next"><div><small>Prochaine action</small><strong>{action}</strong>{item.due&&<span>Échéance le {dateFr(item.due)}</span>}</div>
@@ -141,7 +145,7 @@ export function CaseScreen({people,field}:{people:Person[];field:boolean}){
       <InterviewNotes notes={item.notes??[]} save={item.editable?(body,id)=>mutate("notes",{body,id}):undefined}/>
     </EditorDialog>}
     {panel&&panel!=="note"&&allow&&<CasePanel key={panel} panel={panel} item={item} people={people.filter(p=>p.id!==item.ref)} close={()=>void setPanel(null)}
-      run={async(op,values)=>{await mutate(op,values);await setPanel(null);setNotice("Dossier mis à jour.");}}/>}
+      run={async(op,values)=>{await mutate(op,values);await setPanel(null);notifySuccess("Dossier mis à jour.");}}/>}
   </>;
 }
 function Timeline({item}:{item:CaseDetail}){

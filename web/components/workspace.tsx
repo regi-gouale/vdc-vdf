@@ -19,6 +19,7 @@ import {Children} from "./children";
 import {Team,TeamSettings} from "./team";
 import {newPasswordInput} from "./account-settings";
 import {CoupleDirectory} from "./couple-directory";
+import {notifySuccess} from "./ui/toast";
 import {Button,buttonVariants} from "./ui/button";
 import {Badge} from "./ui/badge";
 import {Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator} from "./ui/breadcrumb";
@@ -103,7 +104,6 @@ function Internal({page}:{page:string}){
   const router=useRouter();
   const [space,setSpace]=useState<Space>(), [error,setError]=useState("");
   const [retry,setRetry]=useState(0);
-  const [registrationNotice,setRegistrationNotice]=useState("");
   const [currentCase]=useQueryState("id");
   const [ceremony,setCeremony]=useQueryState("ceremonie");
   const [application,setApplication]=useQueryState("inscrire",parseAsStringEnum<Kind>([...kinds]));
@@ -126,7 +126,7 @@ function Internal({page}:{page:string}){
   const {member,cases,team,access}=space;
   const active=page==="jour-j"||page==="dossiers"? cases.find(row=>row.id===currentCase)?.kind==="enfants"?"enfants":"couples":page;
   const logout=async()=>{await authClient.signOut();router.replace("/connexion/");};
-  const register=(kind:Kind)=>{setRegistrationNotice("");void setApplication(kind);};
+  const register=(kind:Kind)=>void setApplication(kind);
   return <SidebarProvider>
     <AppSidebar access={access} page={active} person={team.people.find(person=>person.id===member.id)??{...member,photo_version:null}} logout={()=>void logout()}/>
     <SidebarInset className="w-auto min-w-0 overflow-clip md:peer-data-[variant=inset]:rounded-2xl">
@@ -140,12 +140,11 @@ function Internal({page}:{page:string}){
         </BreadcrumbList></Breadcrumb>
       </header>
       <div className="workspace-content">
-      {!application&&registrationNotice&&<p className="notice" role="status">{registrationNotice}</p>}
       {(page in sections&&!access.includes(page as Section))||(application&&!access.includes(caseSection(application)))?<ErrorNotice error="Votre compte n’a pas accès à ce pôle."/>:application?<Application key={application} kind={application} internal initialCeremony={ceremony}
         back={()=>void setApplication(null)}
         created={id=>{
+          notifySuccess(id?"Inscription enregistrée.":"Inscription enregistrée. Le dossier est disponible pour le référent.");
           if(id){router.push(casePath(id));return;}
-          setRegistrationNotice("Inscription enregistrée. Le dossier est disponible pour le référent.");
           void setApplication(null);
         }}/>:page==="home"?<Home access={access} families={space.families??0} cases={cases} team={team} allCases={!!member.director} register={register}/>:
       page==="couples"?<Formations directory={access.includes("repertoire-couples")} cases={cases} allCases={!!member.director} register={register}/>:

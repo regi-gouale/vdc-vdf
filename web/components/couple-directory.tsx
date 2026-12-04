@@ -11,6 +11,7 @@ import {DateField} from "./date-field";
 import {EditorDialog} from "./editor-dialog";
 import {DataForm,ErrorNotice,Field,text} from "./forms";
 import {Cell,Table} from "./workspace";
+import {notifySuccess} from "./ui/toast";
 import {Button} from "./ui/button";
 import {Card} from "./ui/card";
 import {Empty,EmptyDescription,EmptyHeader,EmptyMedia,EmptyTitle} from "./ui/empty";
@@ -45,7 +46,6 @@ export function CoupleDirectory(){
   const activePage=Math.max(1,Math.min(page,100_000));
   const [panel,setPanel]=useState<Panel>(null);
   const [version,setVersion]=useState(0);
-  const [message,setMessage]=useState("");
   const [loaded,setLoaded]=useState<{key:string;data?:DirectoryPage;error?:string}>();
   const request=`${directoryApi}?${new URLSearchParams({q:q.slice(0,100),page:String(activePage)})}`;
   const key=`${request}/${version}`;
@@ -74,7 +74,7 @@ export function CoupleDirectory(){
       throw error;
     }
     if(!couple)void setQuery({q:values.familyName,page:1});
-    setMessage(couple?"Fiche mise à jour.":"Couple ajouté au répertoire.");
+    notifySuccess(couple?"Fiche mise à jour.":"Couple ajouté au répertoire.");
     refresh();
     setPanel(null);
   }
@@ -87,7 +87,6 @@ export function CoupleDirectory(){
         <Button variant="outline" onClick={()=>setPanel("import")}><IconFileSpreadsheet aria-hidden/> Importer Excel</Button>
       </div>
     </header>
-    <div role="status" className={message?undefined:"sr-only"}>{message&&<p className="notice">{message}</p>}</div>
     <Card className="panel">
       {(hasSearch||!data||data.total>0)&&<div className="heading items-center">
         <div className="relative w-full sm:max-w-sm">
