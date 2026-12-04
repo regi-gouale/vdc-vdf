@@ -1,7 +1,6 @@
 import type {Database} from "./d1.ts";
-import {hashPassword} from "better-auth/crypto";
 import {z} from "zod";
-import {passwordMaxLength,passwordMinLength} from "../lib/account-password.ts";
+import {accountEmail,accountPassword,createCollaborator,displayName} from "./accounts.ts";
 import {id,isoDay,kindSchema,poles,required,roles,today} from "../lib/domain.ts";
 import {upcomingBirthdays,type SharedBirthday} from "../lib/dates.ts";
 import {acceptsApplications,intakeField} from "../lib/intake.ts";
@@ -55,29 +54,7 @@ async function updateFormReception(db:Database,input:Record<string,unknown>){
   }
   throw conflict("Le réglage de ce formulaire a changé. Actualisez la page, puis réessayez.");
 }
-const displayName=z.string().trim().max(120,"Le nom d’affichage est trop long.");
-const collaboratorSchema=z.strictObject({
-  name:displayName.optional(),
-  email:z.string().trim().toLowerCase().pipe(z.email("Vérifiez l’adresse e-mail.").max(254)),
-  password:z.string().min(passwordMinLength,`Utilisez au moins ${passwordMinLength} caractères.`)
-    .max(passwordMaxLength,`Utilisez au maximum ${passwordMaxLength} caractères.`),
-});
-
-async function createCollaborator(db:Database,input:Record<string,unknown>){
-  const {name,email,password}=collaboratorSchema.parse(input);
-  const userId=crypto.randomUUID(),accountId=crypto.randomUUID(),now=Date.now();
-  const passwordHash=await hashPassword(password);
-  const [user]=await db.batch([
-    execute(db,`INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt)
-      SELECT ?,?,?,0,?,? WHERE NOT EXISTS(SELECT 1 FROM "user" WHERE lower(email)=?)
-      AND NOT EXISTS(SELECT 1 FROM member WHERE lower(email)=?)`,userId,name||email.split("@")[0],email,now,now,email,email),
-    execute(db,`INSERT INTO account(id,userId,accountId,providerId,password,createdAt,updatedAt)
-      SELECT ?,id,id,'credential',?,?,? FROM "user" WHERE id=?`,accountId,passwordHash,now,now,userId),
-    execute(db,`INSERT INTO member(email,name)
-      SELECT email,name FROM "user" WHERE id=?`,userId),
-  ]);
-  if(!user.meta.changes)throw conflict("Cette adresse e-mail est déjà utilisée dans l’équipe.");
-}
+const collaboratorSchema=z.strictObject({name:displayName.optional(),email:accountEmail,password:accountPassword});
 
 export async function teamUpdate(db:Database,m:Member,userId:string,op:string,input:Record<string,unknown>){
   if(op==="nom"){
@@ -92,7 +69,7 @@ export async function teamUpdate(db:Database,m:Member,userId:string,op:string,in
   }
   if(op==="compte"){
     if(!m.director)throw forbidden();
-    return createCollaborator(db,input);
+    return createCollaborator(db,collaboratorSchema.parse(input));
   }
   const config=await settings(db);
   const manage=m.director||(m.deputy&&config?.delegate);

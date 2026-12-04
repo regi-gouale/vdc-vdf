@@ -1,5 +1,6 @@
 import {after} from "next/server";
-import {dispatchRegistrationMail,mailConfiguration} from "./registration-mail.ts";
+import {dispatchRegistrationMail} from "./registration-mail.ts";
+import {mailConfiguration} from "./usesend.ts";
 import type {D1PreparedStatement} from "@cloudflare/workers-types";
 import type {Database} from "./d1.ts";
 import {z} from "zod";

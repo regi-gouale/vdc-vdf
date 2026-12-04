@@ -14,7 +14,7 @@ import {Switch} from "./ui/switch";
 type AccountDialogProps={close:()=>void;saved:()=>Promise<void>};
 export const teamAccountLabel=({name,email}:TeamPerson)=>email?`${name} · ${email}`:name;
 
-const newPasswordInput={
+export const newPasswordInput={
   type:"password",
   autoComplete:"new-password",
   minLength:passwordMinLength,
@@ -49,6 +49,17 @@ export function PasswordChangeDialog({close,saved}:AccountDialogProps){
       <Field label="Nouveau mot de passe"><Input name="newPassword" {...newPasswordInput}/></Field>
       <Field label="Confirmer le nouveau mot de passe"><Input name="confirmation" {...newPasswordInput}/></Field>
       <p className="footnote">Au moins {passwordMinLength} caractères. Les autres sessions seront fermées.</p>
+    </DataForm>
+  </EditorDialog>;
+}
+
+export function InviteMemberDialog({close,saved}:AccountDialogProps){
+  return <EditorDialog title="Inviter un membre" description="Le membre recevra un lien pour choisir son mot de passe." close={close}>
+    <DataForm label="Envoyer l’invitation" onSubmit={async form=>{
+      await api("/equipe/inviter",{email:text(form,"email")});
+      await saved();
+    }}>
+      <Field label="Adresse e-mail"><Input name="email" type="email" autoComplete="email" maxLength={254} required/></Field>
     </DataForm>
   </EditorDialog>;
 }

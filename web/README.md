@@ -30,7 +30,7 @@ Pour lancer un aperçu interactif, créer `.dev.vars` avec `BETTER_AUTH_URL=http
 
 ## Gérer les accès de l’équipe
 
-Le responsable crée des comptes collaborateurs dans **Paramètres → Administration de l’équipe → Créer un compte** avec une adresse e-mail et un mot de passe initial. Chaque membre peut ensuite changer son mot de passe dans **Paramètres → Mon compte**. Le changement ferme les autres sessions du compte.
+Dans **Équipe → Inviter un membre**, le responsable saisit l’adresse e-mail du membre. useSend envoie un lien valable jusqu’à 48 heures. Le membre choisit son mot de passe et rejoint l’équipe après avoir utilisé ce lien. Chaque membre peut ensuite changer son mot de passe dans **Paramètres → Mon compte**. Le changement ferme les autres sessions du compte.
 
 Dans **Administration de l’équipe → Droits des collaborateurs**, le responsable autorise un collaborateur à consigner les décisions pastorales et à confirmer les dates de bénédiction sur ses dossiers. Dans **Réception des inscriptions**, il désigne séparément les référents d’EP1MR, d’EP1MT et de la présentation des enfants. Tout membre de l’équipe peut recevoir les inscriptions. Le droit de consigner les décisions pastorales est attribué séparément.
 

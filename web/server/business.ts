@@ -9,6 +9,7 @@ import {team,teamUpdate} from "./team.ts";
 
 import {clientIpHeader,getRuntime} from "./runtime.ts";
 import {permitted} from "./routes.ts";
+import {acceptInvitation,inviteMember} from "./team-invitation.ts";
 
 import type {Database} from "./d1.ts";
 
@@ -37,6 +38,10 @@ export async function handleBusiness(req:Request,parts:string[]){
     const {db,auth,origin,secret}=runtime;
     const post=req.method==="POST";
     if(post&&req.headers.get("origin")!==origin)throw forbidden();
+    if(parts[0]==="invitation"){
+      await publicLimit(req,db,secret);
+      return respond(await acceptInvitation(db,secret,await jsonBody(req,2048)),201);
+    }
     const url=new URL(req.url);
     const session=await auth.api.getSession({headers:req.headers});
     const current=session?await select<Member>(db,"SELECT id,name,director,deputy,pastoral,birth_day,birth_month,show_birthday FROM member WHERE email=?",
@@ -72,6 +77,11 @@ export async function handleBusiness(req:Request,parts:string[]){
     if(parts[0]==="dossiers"&&parts.length===3&&post){
       await updateCase(db,current,parts[1],parts[2],await jsonBody(req));
       return respond({ok:true});
+    }
+    if(parts[0]==="equipe"&&parts[1]==="inviter"){
+      if(!current.director)throw forbidden();
+      await inviteMember(db,origin,secret,await jsonBody(req,2048));
+      return respond({ok:true},201);
     }
     if(parts[0]==="equipe"&&parts.length===2&&post){
       await teamUpdate(db,current,session.user.id,parts[1],await jsonBody(req));

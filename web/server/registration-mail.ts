@@ -1,21 +1,9 @@
-import {z} from "zod";
 import {programs,type Kind} from "../lib/domain.ts";
 import type {Database} from "./d1.ts";
 import {all,execute} from "./lib.ts";
+import {mailConfiguration,sendUseSend,verifyUseSendReceipt} from "./usesend.ts";
 
-const configuration = z.object({
-  from: z.email(),
-  token: z.string().min(1),
-});
-const receipt = z.object({emailId:z.string().min(1)});
 type Mail = {dossier_id:string; audience:"applicant"|"referrer"; recipient:string; attempts:number; kind:Kind};
-
-export function mailConfiguration(){
-  return configuration.safeParse({
-    from:process.env.VDC_MAIL_FROM,
-    token:process.env.VDC_USESEND_API_KEY,
-  }).data;
-}
 
 export function registrationMessage(audience:Mail["audience"],kind:Kind,origin:string,dossierId:string){
   const program=programs[kind];
@@ -54,16 +42,11 @@ export async function dispatchRegistrationMail(db:Database,origin:string,dossier
       if(!dossier)return;
       const message=registrationMessage(item.audience,dossier.kind,origin,item.dossier_id);
       const html=message.text.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").split("\n\n").map(p=>`<p>${p}</p>`).join("");
-      const response=await fetch("https://app.usesend.com/api/v1/emails",{
-        method:"POST",
-        redirect:"manual",
-        headers:{Authorization:`Bearer ${config.token}`,"Content-Type":"application/json",
-          "Idempotency-Key":`vdc-registration-${item.dossier_id}-${item.audience}`},
-        body:JSON.stringify({from:`Équipe VDC/VDF <${config.from}>`,to:item.recipient,...message,html,replyTo:"mariage.icclyon@gmail.com"}),
-        signal:AbortSignal.timeout(8_000),
+      const response=await sendUseSend(config,`vdc-registration-${item.dossier_id}-${item.audience}`,{
+        to:item.recipient,...message,html,replyTo:"mariage.icclyon@gmail.com",
       });
       if(response.ok){
-        receipt.parse(await response.json());
+        await verifyUseSendReceipt(response);
         accepted=true;
         retry=false;
       }else{

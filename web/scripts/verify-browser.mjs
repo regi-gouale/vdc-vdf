@@ -9,7 +9,7 @@ import {marriageYears} from "../lib/couple-directory.ts";
 const axe = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const screenshotDir = process.env.VDC_SCREENSHOTS;
 
-export async function verifyBrowser(base,password) {
+export async function verifyBrowser(base,password,readInvitation) {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, headless:true });
   const errors = [];
   const desktop = await browser.newPage({viewport:{width:1440,height:980}});
@@ -948,6 +948,22 @@ export async function verifyBrowser(base,password) {
     await signIn(freshLogin,email,"/connexion/",newPassword);
     await freshLogin.close();
     assert.deepEqual(errors,[]);
+    await admin.goto(base+"/equipe/");
+    await admin.getByRole("button",{name:"Inviter un membre",exact:true}).click();
+    const invitationDialog=admin.getByRole("dialog",{name:"Inviter un membre"});
+    const invitedAddress="invite-navigateur@example.test";
+    await invitationDialog.getByLabel("Adresse e-mail").fill(invitedAddress);
+    await invitationDialog.getByRole("button",{name:"Envoyer l’invitation"}).click();
+    await admin.getByText("Invitation envoyée.",{exact:true}).waitFor();
+    const invitedPage=await browser.newPage({viewport:{width:320,height:740}});
+    await invitedPage.goto(readInvitation(invitedAddress).href);
+    await invitedPage.getByLabel("Mot de passe",{exact:true}).fill(password);
+    await invitedPage.getByLabel("Confirmer le mot de passe",{exact:true}).fill(password);
+    await invitedPage.getByRole("button",{name:"Créer mon compte"}).click();
+    await invitedPage.waitForURL(base+"/");
+    const invitedSession=await (await invitedPage.request.get(base+"/api/auth/get-session")).json();
+    assert.equal(invitedSession.user.email,invitedAddress);
+    await invitedPage.close();
     console.log(`Navigateur : navigation, droits, inscriptions, cérémonies, notes, pointage, impression, comptes et habilitations. Aucun écart axe sur ${auditedViews} vues.`);
   } catch(error) {
     if(screenshotDir)for(const [i,page] of browser.contexts().flatMap(context=>context.pages()).entries()){

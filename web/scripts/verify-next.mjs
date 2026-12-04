@@ -88,6 +88,41 @@ try{
     return response.headers.getSetCookie().map(value=>value.split(";")[0]).join("; ");
   };
   const [ruth,camille,leslie,children]=await Promise.all([2,3,1,4].map(login));
+  const allMail=()=>readFileSync(mailLog,"utf8").trim().split("\n").filter(Boolean).map(line=>JSON.parse(line));
+  const invitePath="/api/vdc/equipe/inviter",acceptPath="/api/vdc/invitation";
+  const invitedEmail="invite-api@example.test";
+  const invitation={email:invitedEmail};
+  assert.equal((await call(invitePath,invitation)).status,401);
+  assert.equal((await call(invitePath,invitation,ruth)).status,403);
+  assert.equal((await call(invitePath,{email:"email invalide"},leslie)).status,400);
+  assert.equal((await call(invitePath,{email:"member1@example.test"},leslie)).status,409);
+  assert.equal((await call(invitePath,invitation,leslie)).status,201);
+  const readInvitation=email=>{
+    const message=allMail().findLast(item=>item.to===email&&item.key.startsWith("vdc-team-invitation-"));
+    assert.ok(message,"Invitation absente dans le journal useSend de recette");
+    return new URL(message.text.split("\n").find(line=>line.startsWith(base+"/invitation/")));
+  };
+  const invitedLink=readInvitation(invitedEmail);
+  assert.equal(invitedLink.search,"");
+  assert.ok(invitedLink.hash);
+  assert.equal((await fetch(invitedLink)).status,200);
+  assert.equal((await call(loginPath,{email:invitedEmail,password})).status,401);
+  assert.equal((await call(invitePath,invitation,leslie)).status,201);
+  assert.equal(readInvitation(invitedEmail).href,invitedLink.href);
+  const token=invitedLink.hash.slice(1);
+  const last=token.endsWith("0")?"1":"0";
+  assert.equal((await call(acceptPath,{token:token.slice(0,-1)+last,password})).status,409);
+  assert.equal((await call(acceptPath,{token,password:"court"})).status,400);
+  const concurrent=await Promise.all([call(acceptPath,{token,password}),call(acceptPath,{token,password})]);
+  assert.deepEqual(concurrent.map(response=>response.status).sort(),[201,409]);
+  assert.equal((await call(acceptPath,{token,password})).status,409);
+  const invitedLogin=await call(loginPath,{email:invitedEmail,password});
+  assert.equal(invitedLogin.status,200);
+  const invitedCookies=invitedLogin.headers.getSetCookie().map(value=>value.split(";")[0]).join("; ");
+  const invitedSpace=await (await call("/api/vdc/espace",undefined,invitedCookies)).json();
+  assert.equal(invitedSpace.member.director,0);
+  assert.equal(invitedSpace.member.pastoral,0);
+  assert.equal((await call(invitePath,invitation,leslie)).status,409);
   const birthdaySpace=await (await call("/api/vdc/espace",undefined,ruth)).json();
   assert.deepEqual(birthdaySpace.team.birthdays,[{name:"Leslie",date:dayIn(1)},{name:"Ruth",date:dayIn(15)}]);
   const createAccount="/api/vdc/equipe/compte";
@@ -294,7 +329,7 @@ try{
     children:[{name:"Premier enfant",birth:equalsTwo},{name:"Deuxième enfant",birth:equalsTwo}]};
   assert.equal((await call(childForm,childRegistration)).status,201);
   assert.equal((await call(childForm,{...childRegistration,website:"robot"})).status,201);
-  const sentMail=()=>readFileSync(mailLog,"utf8").trim().split("\n").filter(Boolean).map(line=>JSON.parse(line));
+  const sentMail=()=>allMail().filter(item=>item.key.startsWith("vdc-registration-"));
   for(let i=0;i<30&&sentMail().length<10;i++)await new Promise(resolve=>setTimeout(resolve,100));
   const mail=sentMail();
   assert.equal(mail.filter(message=>message.to==="groupe@example.test").length,1);
@@ -350,7 +385,7 @@ try{
   if(process.argv.includes("--browser")){
     assert.equal((await call(permissions,{target:4,pastoral:true},leslie)).status,200);
     const {verifyBrowser}=await import("./verify-browser.mjs");
-    await verifyBrowser(base,password);
+    await verifyBrowser(base,password,readInvitation);
   }
   if(process.argv.includes("--load")){
     for(const clients of [10,20,30]){

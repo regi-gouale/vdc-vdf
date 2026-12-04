@@ -5,6 +5,7 @@ const actions="(?:suivi|note|notes|contact|equipe|avancer|decider|date|informer|
 const isRoute=(pattern:string,route:string)=>new RegExp("^"+pattern+"$").test(route);
 export function permitted(route:string,method:string) {
   if(authRoutes.has(route))return authRoutes.get(route)===method;
+  if(route==="vdc/invitation")return method==="POST";
   if(route==="health"||route==="vdc/espace")return method==="GET";
   if(route==="vdc/repertoire-couples")return method==="GET"||method==="POST";
   if(isRoute("vdc/repertoire-couples/(?:import|[0-9a-f-]{36})",route))return method==="POST";
@@ -13,5 +14,5 @@ export function permitted(route:string,method:string) {
   if(isRoute(`vdc/dossiers/${caseId}`,route))return method==="GET";
   if(isRoute(`vdc/dossiers/${caseId}/${actions}`,route))return method==="POST";
   if(isRoute("vdc/equipe/photo/[1-9][0-9]{0,14}",route))return method==="GET";
-  return method==="POST"&&isRoute("vdc/equipe/(?:anniversaire|organigramme|delegation|reception|ceremonie|photo|compte|habilitation|nom)",route);
+  return method==="POST"&&isRoute("vdc/equipe/(?:anniversaire|organigramme|delegation|reception|ceremonie|photo|compte|inviter|habilitation|nom)",route);
 }

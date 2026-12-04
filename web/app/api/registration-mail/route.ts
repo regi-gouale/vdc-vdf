@@ -1,5 +1,6 @@
 import {timingSafeEqual} from "node:crypto";
-import {dispatchRegistrationMail,mailConfiguration} from "@/server/registration-mail";
+import {dispatchRegistrationMail} from "@/server/registration-mail";
+import {mailConfiguration} from "@/server/usesend";
 import {getRuntime} from "@/server/runtime";
 
 export const runtime="nodejs";

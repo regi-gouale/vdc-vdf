@@ -12,7 +12,7 @@ import {Checkbox} from "./ui/checkbox";
 import {Button,buttonVariants} from "./ui/button";
 import {Card} from "./ui/card";
 import {EditorDialog} from "./editor-dialog";
-import {CollaboratorAccountDialog,PasswordChangeDialog,ProfileNameDialog,TeamPermissionsDialog,teamAccountLabel} from "./account-settings";
+import {CollaboratorAccountDialog,InviteMemberDialog,PasswordChangeDialog,ProfileNameDialog,TeamPermissionsDialog,teamAccountLabel} from "./account-settings";
 import {MemberAvatar} from "./member-avatar";
 import {ProfilePhotoEditor} from "./profile-photo-editor";
 import {TeamOrganization,OrganizationEditor} from "./team-organization";
@@ -22,7 +22,7 @@ import {BirthdayList,type TeamData} from "./workspace";
 const administrationPanels=["delegation","reception"] as const;
 type AdministrationPanel=(typeof administrationPanels)[number];
 type SettingsPanel=AdministrationPanel|"nom"|"photo"|"anniversaire"|"mot-de-passe"|"compte"|"habilitation";
-type Panel="anniversaire"|"organigramme"|"photo"|AdministrationPanel;
+type Panel="anniversaire"|"organigramme"|"photo"|"inviter"|AdministrationPanel;
 const birthdayReference=new Date(2000,0,1);
 const emptyDateOption={value:"",label:"Choisir…"};
 const dayOptions=[emptyDateOption,...Array.from({length:31},(_,i)=>({value:String(i+1),label:String(i+1)}))];
@@ -63,7 +63,7 @@ function BirthdayEditor({member,saved}:{member:Member;saved:()=>Promise<void>}){
 }
 
 export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:()=>Promise<void>}){
-  const [panel,setPanel]=useQueryState("ouvrir",parseAsStringEnum<Panel>(["anniversaire","organigramme","photo",...administrationPanels]));
+  const [panel,setPanel]=useQueryState("ouvrir",parseAsStringEnum<Panel>(["anniversaire","organigramme","photo","inviter",...administrationPanels]));
   const [message,setMessage]=useState("");
   const set=(value:Panel)=>{setMessage("");void setPanel(value);};
   const profile=data.people.find(p=>p.id===member.id);
@@ -76,7 +76,10 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
   const visible=panel==="photo"&&profile||panel==="anniversaire"||panel==="organigramme"&&data.manage;
   const heading=panel==="photo"?"Ma photo":panel==="anniversaire"?"Mon anniversaire":"Modifier l’organigramme";
   return <div data-page="team" className="grid min-w-0 gap-5 sm:gap-6">
-    <h1>Équipe</h1>
+    <div className="page-heading">
+      <h1>Équipe</h1>
+      {!!member.director&&<Button onClick={()=>set("inviter")}><IconUserPlus aria-hidden/> Inviter un membre</Button>}
+    </div>
     <nav aria-label="Sections de l’équipe" className="sticky top-(--safe-top) z-10 w-full rounded-xl border border-border bg-background p-1 sm:w-fit lg:static">
       <div className="grid grid-cols-[1.15fr_1.05fr_0.8fr] gap-0.5 sm:flex">
         {teamSections.map(([id,label])=><a key={id} href={"#"+id} className={cn(buttonVariants({variant:"ghost"}),
@@ -109,6 +112,10 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
       {panel==="organigramme"&&<OrganizationEditor people={people} assignments={data.assignments}
         saved={()=>finish("Affectations enregistrées.")}/>}
     </EditorDialog>}
+    {!!member.director&&panel==="inviter"&&<InviteMemberDialog close={()=>void setPanel(null)} saved={async()=>{
+      await setPanel(null);
+      setMessage("Invitation envoyée.");
+    }}/>}
     {!!member.director&&(panel==="delegation"||panel==="reception")&&
       <AdministrationDialog panel={panel} data={data} save={()=>finish("Paramètres enregistrés.")} close={()=>void setPanel(null)}/>}
   </div>;

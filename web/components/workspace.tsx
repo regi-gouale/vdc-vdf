@@ -16,6 +16,7 @@ import {CaseScreen} from "./case-screen";
 import {FormCatalog} from "./form-catalog";
 import {Children} from "./children";
 import {Team,TeamSettings} from "./team";
+import {newPasswordInput} from "./account-settings";
 import {CoupleDirectory} from "./couple-directory";
 import {Button,buttonVariants} from "./ui/button";
 import {Badge} from "./ui/badge";
@@ -60,9 +61,37 @@ function Login(){
       <Field label="Mot de passe"><Input type="password" name="password" autoComplete="current-password" required/></Field>
     </DataForm></Card></PublicShell>;
 }
+function Invitation(){
+  const router=useRouter();
+  const [token,setToken]=useState<string>();
+  const [complete,setComplete]=useState(false);
+  useEffect(()=>{
+    setToken(window.location.hash.slice(1));
+  },[]);
+  return <PublicShell showHeader={false}><Card className="public-card narrow panel">
+    <h1>Rejoindre l’équipe VDC/VDF</h1>
+    {complete?<><p>Votre compte est prêt.</p><Link className="back" href="/connexion/">Se connecter</Link></>:
+      token===undefined?<p role="status">Chargement…</p>:
+      !token?<p>Ouvrez le lien reçu par e-mail pour choisir votre mot de passe.</p>:
+      <DataForm label="Créer mon compte" onSubmit={async data=>{
+        const password=text(data,"password");
+        if(password!==text(data,"confirmation"))throw Error("Les mots de passe ne correspondent pas.");
+        const {email}=await api<{email:string}>("/invitation",{token,password});
+        window.history.replaceState(null,"",window.location.pathname+window.location.search);
+        setComplete(true);
+        const session=await authClient.signIn.email({email,password}).catch(()=>null);
+        if(session&&!session.error)router.replace("/");
+      }}>
+        <Field label="Mot de passe"><Input name="password" {...newPasswordInput}/></Field>
+        <Field label="Confirmer le mot de passe"><Input name="confirmation" {...newPasswordInput}/></Field>
+        <p className="footnote">Au moins {newPasswordInput.minLength} caractères.</p>
+      </DataForm>}
+  </Card></PublicShell>;
+}
 export function Workspace({path}:{path:string[]}){
   const [first,second]=path;
   if(first==="connexion")return <Login/>;
+  if(first==="invitation")return <Invitation/>;
   if(first==="inscriptions"){
     const parsed=kindSchema.safeParse(second);
     return <PublicShell>{parsed.success?<Application key={parsed.data} kind={parsed.data}/>:<FormCatalog/>}</PublicShell>;
