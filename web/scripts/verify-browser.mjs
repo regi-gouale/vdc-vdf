@@ -862,7 +862,7 @@ export async function verifyBrowser(base,password) {
     });
     assert.equal(fiances.status,201,await fiances.text());
     const regularisation=await submitIntake("regularisation",{
-      first:"Réception",last:"EP1MT",phone:"0000000000",campus:"Non",
+      first:"Réception",last:"EP1MT",phone:"0000000000",campus:"Non",email:"regularisation-reception@example.test",
     });
     assert.equal(regularisation.status,201,await regularisation.text());
 
