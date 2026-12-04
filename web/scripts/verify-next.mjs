@@ -10,7 +10,7 @@ import {today as parisToday} from "../lib/dates.ts";
 import {insert} from "./database.mjs";
 
 const dir=mkdtempSync(join(tmpdir(),"vdc-next-"));
-const port=4188;
+const port=Number(process.env.VDC_TEST_PORT??4188);
 const base=`http://127.0.0.1:${port}`;
 const password="Vdc-test-next-"+randomUUID();
 const passHash=await hashPassword(password);
@@ -36,6 +36,10 @@ try{
       birth_day:getDate(birthday),birth_month:getMonth(birthday)+1,show_birthday:+(i!==3)}),
       insert("user",{id,name,email,emailVerified:0,createdAt:now,updatedAt:now}),
       insert("account",{id:"credential-"+number,userId:id,accountId:id,providerId:"credential",password:passHash,createdAt:now,updatedAt:now}));
+  }
+  const allPoles=["Mariage","Vie de couple","Admin & communication","Événements","Vie du département"];
+  for(const [member,assigned] of [[2,allPoles],[3,allPoles],[4,["Mariage","Événements"]]]){
+    for(const pole of assigned)rows.push(insert("assignment",{member_id:member,pole,role:"Membre"}));
   }
   const future=dayIn(14);
   const later=dayIn(28);
@@ -158,7 +162,7 @@ try{
   assert.equal(renamed.member.name,newName);
   assert.equal(renamed.member.director,0);
   assert.equal(renamed.team.people.find(person=>person.id===renamed.member.id)?.name,newName);
-  assert.equal(renamed.team.people.find(person=>person.id===1)?.name,"Leslie");
+  assert.equal(renamed.team.people.some(person=>person.id===1),false);
   const authProfile=(await (await call("/api/auth/get-session",undefined,otherSession)).json()).user;
   assert.equal(authProfile.name,newName);
   assert.equal(authProfile.email,account.email);
@@ -302,7 +306,7 @@ try{
   assert.equal((await call("/api/vdc/dossiers/enfant-confirme",undefined,camille)).status,404);
   assert.equal("notes" in await readCouple(camille),false);
   assert.equal((await call(couplePath+"/notes",{body:"Interdit",revision:tracking.revision+1},camille)).status,403);
-  assert.equal((await call("/api/vdc/equipe/organigramme",{target:2,assignments:[{pole:"Mariage",role:"Référent"}]},camille)).status,200);
+  assert.equal((await call("/api/vdc/equipe/organigramme",{target:2,assignments:allPoles.map(pole=>({pole,role:pole==="Mariage"?"Référent":"Membre"}))},camille)).status,200);
   assert.equal((await call("/api/vdc/equipe/photo",{jpeg:null})).status,401);
   assert.equal((await call("/api/vdc/equipe/photo",{jpeg:null,target:3},leslie)).status,400);
   assert.equal((await call("/api/vdc/equipe/photo/3",{jpeg:null},leslie)).status,404);
@@ -410,6 +414,36 @@ try{
       console.log(`Charge locale : ${clients} clients, ${durations.length} requêtes, p95 ${Math.round(durations[Math.ceil(durations.length*0.95)-1])} ms.`);
     }
   }
+  const removeMemberPath="/api/vdc/equipe/retirer";
+  const removedId=invitedSpace.member.id;
+  assert.equal((await call(removeMemberPath,{target:removedId})).status,401);
+  assert.equal((await call(removeMemberPath,{target:removedId},ruth)).status,403);
+  assert.equal((await call(removeMemberPath,{target:1},leslie)).status,403);
+  const stateBeforeRemoval=(await (await call("/api/vdc/espace",undefined,leslie)).json()).team;
+  const previousRegularisation=stateBeforeRemoval.config.regularisation_intake;
+  assert.equal((await call(reception,{kind:"regularisation",recipient:removedId,expectedRecipient:previousRegularisation},leslie)).status,200);
+  assert.equal((await call("/api/vdc/inscription-interne/regularisation",{},invitedCookies)).status,403);
+  assert.equal((await call("/api/vdc/equipe/organigramme",{target:removedId,assignments:[{pole:"Mariage",role:"Référent"}]},leslie)).status,200);
+  const transferredRegistration=await call("/api/vdc/inscription-interne/regularisation",{
+    answers:{first:"Transfert",last:"Recette",phone:"0000000000",campus:"Non",email:"transfert@example.test"},
+  },invitedCookies);
+  assert.equal(transferredRegistration.status,201);
+  const {id:transferredId}=await transferredRegistration.json();
+  assert.ok(transferredId);
+  assert.equal((await call(removeMemberPath,{target:removedId},leslie)).status,200);
+  assert.equal((await call(removeMemberPath,{target:removedId},leslie)).status,200);
+  assert.equal((await call("/api/vdc/espace",undefined,invitedCookies)).status,401);
+  assert.equal(await (await call("/api/auth/get-session",undefined,invitedCookies)).json(),null);
+  assert.equal((await call(loginPath,{email:invitedEmail,password})).status,401);
+  const stateAfterRemoval=(await (await call("/api/vdc/espace",undefined,leslie)).json()).team;
+  assert.ok(stateAfterRemoval.people.every(person=>person.id!==removedId));
+  assert.equal(stateAfterRemoval.config.regularisation_intake,1);
+  assert.equal(await publicIntake(regularisationForm),true);
+  const transferred=await (await call("/api/vdc/dossiers/"+transferredId,undefined,leslie)).json();
+  assert.equal(transferred.ref,1);
+  assert.ok(transferred.history.some(item=>item.label==="Inscription enregistrée"));
+  assert.equal(transferred.history.filter(item=>item.label==="Dossier repris par le responsable après retrait du référent").length,1);
+  assert.equal((await call(reception,{kind:"regularisation",recipient:removedId,expectedRecipient:1},leslie)).status,400);
   if(process.argv.includes("--restore")){
     const {verifyRestore}=await import("./verify-restore.mjs");
     verifyRestore(run,dir);

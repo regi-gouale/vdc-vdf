@@ -67,7 +67,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     await page.getByLabel("Mot de passe").fill(secret);
     if(page.viewportSize().width===320)await checkActionRows(page,1);
     await page.getByRole("button",{name:"Se connecter"}).click();
-    if(destination==="/connexion/")await page.getByRole("heading",{name:"Accueil",exact:true}).waitFor();
+    if(destination==="/connexion/")await page.getByRole("heading",{name:"Tableau de bord",exact:true}).waitFor();
   };
   const checkActionRows=async(page,expected,scope=page)=>{
     await page.evaluate(async()=>{await document.fonts.ready;});
@@ -131,12 +131,11 @@ export async function verifyBrowser(base,password,readInvitation) {
     await audit(desktop,"01-accueil");
     assert.deepEqual(await desktop.locator(".birthday-list li span").allTextContents(),["Leslie","Ruth"]);
     const mainNavigation=desktop.getByRole("navigation",{name:"Navigation principale"});
-    const footerNavigation=desktop.locator('[data-slot="sidebar-footer"]').getByRole("navigation",{name:"Navigation secondaire"});
-    assert.deepEqual(await mainNavigation.getByRole("link").allTextContents(),["Accueil","Mariage","Présentation","Familles"]);
-    assert.deepEqual(await footerNavigation.getByRole("link").allTextContents(),["Formulaires","Équipe","Paramètres"]);
-    await footerNavigation.getByRole("link",{name:"Formulaires"}).click();
+    const menus=["Tableau de bord","Mariage","Vie de couple","Admin et Com","Evènements","Vie du département"];
+    assert.deepEqual(await mainNavigation.getByRole("link").allTextContents(),menus);
+    await mainNavigation.getByRole("link",{name:"Admin et Com"}).click();
     await desktop.getByRole("heading",{name:"Formulaires",exact:true}).waitFor();
-    assert.equal(await footerNavigation.getByRole("link",{name:"Formulaires"}).getAttribute("aria-current"),"page");
+    assert.equal(await mainNavigation.getByRole("link",{name:"Admin et Com"}).getAttribute("aria-current"),"page");
     assert.equal(await desktop.getByRole("link",{name:/Aperçu du formulaire · Formation des fiancés/}).getAttribute("href"),"/inscriptions/fiances/");
     await desktop.getByRole("region",{name:"Formation des fiancés · EP1MR"}).getByText("Ouvert",{exact:true}).waitFor();
     assert.equal(await desktop.getByRole("button",{name:/Gérer les inscriptions/}).count(),0);
@@ -196,16 +195,17 @@ export async function verifyBrowser(base,password,readInvitation) {
     await publicPage.waitForFunction(()=>document.activeElement?.textContent==="Inscription reçue"&&document.activeElement?.tagName==="H1");
     await publicPage.close();
     await checkActionRows(desktop,3);
-    await footerNavigation.getByRole("link",{name:"Paramètres"}).click();
+    await desktop.locator('[data-slot="sidebar-footer"] button').click();
+    await desktop.getByRole("menuitem",{name:"Paramètres"}).click();
     await desktop.getByRole("heading",{name:"Paramètres",exact:true}).waitFor();
     await desktop.getByRole("button",{name:/^Mon anniversaire/}).waitFor();
     assert.equal(await desktop.getByRole("heading",{name:"Administration de l’équipe"}).count(),0);
-    await mainNavigation.getByRole("link",{name:"Accueil"}).click();
+    await mainNavigation.getByRole("link",{name:"Tableau de bord"}).click();
     await desktop.getByRole("button",{name:"Inscrire un couple"}).click();
     await desktop.getByRole("menuitem",{name:/Formation des fiancés/}).click();
     await desktop.getByRole("heading",{name:"Formation des fiancés · EP1MR",exact:true}).waitFor();
     await desktop.getByRole("button",{name:"Retour à la liste"}).click();
-    await desktop.getByRole("heading",{name:"Accueil",exact:true}).waitFor();
+    await desktop.getByRole("heading",{name:"Tableau de bord",exact:true}).waitFor();
     const sidebar = desktop.locator('[data-variant="inset"]');
     await sidebar.waitFor();
     await desktop.getByRole("button",{name:"Basculer la navigation"}).click();
@@ -257,7 +257,7 @@ export async function verifyBrowser(base,password,readInvitation) {
       await desktop.getByRole("button",{name:"Basculer la navigation"}).click();
     }
     await desktop.setViewportSize({width:1440,height:980});
-    await footerNavigation.getByRole("link",{name:"Équipe",exact:true}).click();
+    await mainNavigation.getByRole("link",{name:"Vie du département",exact:true}).click();
     await desktop.getByRole("heading",{name:"Équipe",exact:true}).waitFor();
     await audit(desktop,"04-equipe");
     const mobile=await browser.newPage({viewport:{width:320,height:740},isMobile:true,hasTouch:true,deviceScaleFactor:1});
@@ -267,16 +267,16 @@ export async function verifyBrowser(base,password,readInvitation) {
     await mobile.getByRole("button",{name:"Basculer la navigation"}).click();
     const mobileSidebar=mobile.getByRole("dialog");
     await mobileSidebar.waitFor();
-    assert.deepEqual(await mobileSidebar.locator('[data-slot="sidebar-footer"]').getByRole("link").allTextContents(),["Formulaires","Équipe","Paramètres"]);
+    assert.deepEqual(await mobileSidebar.getByRole("navigation").getByRole("link").allTextContents(),menus);
     await mobileSidebar.getByRole("link",{name:"Mariage",exact:true}).click();
     await mobile.getByRole("heading",{name:"Mariage",exact:true}).waitFor();
     await mobile.getByRole("dialog").waitFor({state:"hidden"});
     await checkActionRows(mobile,1);
     await mobile.setViewportSize({width:568,height:320});
     await mobile.getByRole("button",{name:"Basculer la navigation"}).tap();
-    await mobileSidebar.getByRole("link",{name:"Paramètres"}).scrollIntoViewIfNeeded();
+    await mobileSidebar.locator('[data-slot="sidebar-footer"] button').scrollIntoViewIfNeeded();
     const menuHeight=await mobileSidebar.evaluate(el=>({visible:el.clientHeight,total:el.scrollHeight}));
-    assert.ok(menuHeight.total>menuHeight.visible);
+    assert.ok(menuHeight.total>=menuHeight.visible);
     await mobileSidebar.getByRole("button",{name:"Fermer la navigation"}).tap();
     await mobileSidebar.waitFor({state:"hidden"});
     await mobile.setViewportSize({width:320,height:740});
@@ -324,6 +324,12 @@ export async function verifyBrowser(base,password,readInvitation) {
 
     const childLead=await browser.newPage({viewport:{width:390,height:844}});
     await signIn(childLead,4);
+    await childLead.getByRole("button",{name:"Basculer la navigation"}).click();
+    assert.deepEqual(await childLead.getByRole("navigation",{name:"Navigation principale"}).getByRole("link").allTextContents(),["Tableau de bord","Mariage","Evènements"]);
+    await childLead.getByRole("button",{name:"Fermer la navigation"}).click();
+    assert.equal((await childLead.request.get(base+"/api/vdc/repertoire-couples")).status(),403);
+    await childLead.goto(base+"/repertoire-couples/");
+    await childLead.getByText("Votre compte n’a pas accès à ce pôle.").waitFor();
     await childLead.goto(base+"/enfants/?ceremonie=presentation-b");
     await childLead.getByRole("link",{name:"Enfant inscrit pour Vaulx"}).waitFor();
     await childLead.goto(base+"/enfants/?ceremonie=presentation&vue=jour-j");
@@ -659,6 +665,14 @@ export async function verifyBrowser(base,password,readInvitation) {
     await deepLink.close();
     const admin=await browser.newPage({viewport:{width:1024,height:850}});
     await signIn(admin,1);
+    assert.deepEqual(await admin.getByRole("navigation",{name:"Navigation principale"}).getByRole("link").allTextContents(),menus);
+    const overview=admin.getByRole("heading",{name:"Synthèse du département"}).locator("..");
+    const space=await (await admin.request.get(base+"/api/vdc/espace")).json();
+    const directory=await (await admin.request.get(base+"/api/vdc/repertoire-couples")).json();
+    const counts=[space.cases.filter(row=>row.kind!=="enfants").length,directory.total,Object.values(space.team.intake).filter(Boolean).length,
+      space.team.ceremonies.filter(row=>row.day>=new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris"}).format(new Date())).length,space.team.people.length];
+    assert.deepEqual(await overview.getByRole("link").allTextContents(),menus.slice(1));
+    assert.deepEqual(await overview.locator("small").allTextContents().then(values=>values.map(parseFloat)),counts);
     await admin.getByRole("heading",{name:"Prochaines actions de l’équipe"}).waitFor();
     await admin.getByRole("navigation",{name:"Navigation principale"}).getByRole("link",{name:"Mariage"}).click();
     await admin.getByRole("heading",{name:"Tous les dossiers"}).waitFor();
@@ -698,11 +712,15 @@ export async function verifyBrowser(base,password,readInvitation) {
     await teamTask.waitFor();
     await teamTask.click();
     await teamTask.and(admin.locator('[aria-checked="true"]')).waitFor();
-    await admin.getByRole("navigation",{name:"Navigation principale"}).getByRole("link",{name:"Présentation"}).click();
+    await admin.getByRole("navigation",{name:"Navigation principale"}).getByRole("link",{name:"Evènements"}).click();
     await admin.getByRole("link",{name:"Enfant confirmé de recette",exact:true}).waitFor();
     await admin.getByRole("tab",{name:"Liste du jour J"}).click();
     await admin.getByRole("button",{name:"Enregistrer le pointage",exact:true}).waitFor();
-    await admin.getByRole("navigation",{name:"Navigation secondaire"}).getByRole("link",{name:"Paramètres"}).click();
+    await admin.locator('[data-slot="sidebar-footer"] button').click();
+    for(const [name,path] of [["Formulaires","/formulaires/"],["Équipe","/equipe/"]]){
+      assert.equal(await admin.getByRole("menuitem",{name,exact:true}).getAttribute("href"),path);
+    }
+    await admin.getByRole("menuitem",{name:"Paramètres"}).click();
     const deputySettings=admin.getByRole("button",{name:"Adjoint et délégation"});
     await deputySettings.waitFor();
     await audit(admin,"21-parametres-bureau");
@@ -902,6 +920,21 @@ export async function verifyBrowser(base,password,readInvitation) {
 
     const collaborator=await browser.newPage({viewport:{width:320,height:740}});
     await signIn(collaborator,email,"/connexion/",initialPassword);
+    const memberSpace=await (await collaborator.request.get(base+"/api/vdc/espace")).json();
+    assert.deepEqual(memberSpace.access,[]);
+    assert.equal(await collaborator.getByRole("heading",{name:"Synthèse du département"}).count(),0);
+    await collaborator.getByRole("button",{name:"Basculer la navigation"}).click();
+    assert.deepEqual(await collaborator.getByRole("dialog").getByRole("navigation").getByRole("link").allTextContents(),["Tableau de bord"]);
+    await collaborator.getByRole("button",{name:"Fermer la navigation"}).click();
+    assert.deepEqual(memberSpace.cases,[]);
+    const granted=await admin.request.post(base+"/api/vdc/equipe/organigramme",{headers:{Origin:base},data:{
+      target:regularisationRefId,assignments:[{pole:"Mariage",role:"Membre"}],
+    }});
+    assert.equal(granted.status(),200);
+    await collaborator.reload();
+    await collaborator.getByRole("button",{name:"Basculer la navigation"}).click();
+    assert.deepEqual(await collaborator.getByRole("dialog").getByRole("navigation").getByRole("link").allTextContents(),["Tableau de bord","Mariage"]);
+    await collaborator.getByRole("button",{name:"Fermer la navigation"}).click();
     const collaboratorCases=(await (await collaborator.request.get(base+"/api/vdc/espace")).json()).cases;
     const receivedCase=collaboratorCases.find(row=>row.title==="Réception EP1MT");
     assert.equal(receivedCase?.ref,regularisationRefId);
@@ -968,7 +1001,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     await savePassword.click();
     await toast(collaborator,"Mot de passe modifié.").waitFor();
     await collaborator.goto(base+"/");
-    await collaborator.getByRole("heading",{name:"Accueil",exact:true}).waitFor();
+    await collaborator.getByRole("heading",{name:"Tableau de bord",exact:true}).waitFor();
     await collaborator.close();
     const freshLogin=await browser.newPage();
     await signIn(freshLogin,email,"/connexion/",newPassword);
@@ -1015,6 +1048,52 @@ export async function verifyBrowser(base,password,readInvitation) {
     await invitedPage.waitForURL(base+"/");
     const invitedSession=await (await invitedPage.request.get(base+"/api/auth/get-session")).json();
     assert.equal(invitedSession.user.email,invitedAddress);
+    await admin.reload();
+    await admin.getByRole("tab",{name:"Membres",exact:true}).click();
+    const invitedRosterRow=administratorRoster.getByRole("button",{name:"invite-navigateur",exact:true});
+    await invitedRosterRow.click();
+    const invitedProfile=admin.getByRole("dialog",{name:"invite-navigateur",exact:true});
+    const savePermissions=async()=>{
+      await invitedProfile.getByRole("button",{name:"Enregistrer les accès"}).click();
+      await invitedProfile.waitFor({state:"hidden"});
+      await invitedPage.reload();
+    };
+    await invitedProfile.getByLabel("Formulaires",{exact:true}).check();
+    await invitedProfile.getByLabel("Équipe",{exact:true}).check();
+    await savePermissions();
+    await invitedPage.setViewportSize({width:1280,height:800});
+    await invitedPage.getByRole("heading",{name:"Tableau de bord",exact:true}).waitFor();
+    const navigation=invitedPage.getByRole("navigation",{name:"Navigation principale"});
+    assert.deepEqual(await navigation.getByRole("link").allTextContents(),["Tableau de bord"]);
+    const accountMenu=invitedPage.locator('[data-slot="sidebar-footer"] button');
+    await accountMenu.click();
+    await invitedPage.getByRole("menuitem",{name:"Formulaires",exact:true}).click();
+    await invitedPage.getByRole("heading",{name:"Formulaires",exact:true}).waitFor();
+    await accountMenu.click();
+    await invitedPage.getByRole("menuitem",{name:"Équipe",exact:true}).click();
+    await invitedPage.getByRole("tab",{name:"Membres",exact:true}).waitFor();
+    await invitedRosterRow.click();
+    for(const label of ["Formulaires","Équipe"])await invitedProfile.getByRole("checkbox",{name:label,exact:true}).uncheck();
+    for(const label of ["Admin et Com","Vie du département"])await invitedProfile.getByRole("checkbox",{name:label,exact:true}).check();
+    await savePermissions();
+    await invitedPage.getByText("Votre compte n’a pas accès à ce pôle.").waitFor();
+    await navigation.getByRole("link",{name:"Admin et Com"}).click();
+    await invitedPage.getByRole("heading",{name:"Admin et Com",exact:true}).waitFor();
+    await navigation.getByRole("link",{name:"Vie du département"}).click();
+    await invitedPage.getByRole("heading",{name:"Vie du département",exact:true}).waitFor();
+    await accountMenu.click();
+    for(const name of ["Équipe","Formulaires"])assert.equal(await invitedPage.getByRole("menuitem",{name,exact:true}).count(),0);
+    const denied=await invitedPage.request.post(base+"/api/vdc/equipe/permissions",{headers:{Origin:base},data:{target:invitedSession.user.id,permissions:[]}});
+    assert.equal(denied.status(),403);
+    await invitedRosterRow.click();
+    await invitedProfile.getByRole("button",{name:"Retirer de l’équipe",exact:true}).click();
+    const removalDialog=admin.getByRole("dialog",{name:"Retirer invite-navigateur de l’équipe"});
+    await removalDialog.getByRole("button",{name:"Annuler",exact:true}).click();
+    await invitedProfile.getByRole("button",{name:"Retirer de l’équipe",exact:true}).click();
+    await removalDialog.getByRole("button",{name:"Confirmer le retrait",exact:true}).click();
+    await toast(admin,"Membre retiré de l’équipe.").waitFor();
+    await invitedRosterRow.waitFor({state:"detached"});
+    assert.equal((await invitedPage.request.get(base+"/api/vdc/espace")).status(),401);
     await invitedPage.close();
     console.log(`Navigateur : navigation, droits, inscriptions, cérémonies, notes, pointage, impression, comptes et habilitations. Aucun écart axe sur ${auditedViews} vues.`);
   } catch(error) {

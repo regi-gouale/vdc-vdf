@@ -38,12 +38,14 @@ export async function dispatchRegistrationMail(db:Database,origin:string,dossier
     let accepted=false;
     let retry=true;
     try{
-      const dossier=await db.prepare("SELECT kind FROM dossier WHERE id=?").bind(item.dossier_id).first<{kind:Kind}>();
+      const dossier=await db.prepare(`SELECT d.kind,m.email AS referrer FROM dossier d
+        JOIN member m ON m.id=d.ref AND m.removed_at IS NULL WHERE d.id=?`)
+        .bind(item.dossier_id).first<{kind:Kind;referrer:string}>();
       if(!dossier)return;
       const message=registrationMessage(item.audience,dossier.kind,origin,item.dossier_id);
       const html=message.text.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").split("\n\n").map(p=>`<p>${p}</p>`).join("");
       const response=await sendUseSend(config,`vdc-registration-${item.dossier_id}-${item.audience}`,{
-        to:item.recipient,...message,html,replyTo:"mariage.icclyon@gmail.com",
+        to:item.audience==="referrer"?dossier.referrer:item.recipient,...message,html,replyTo:"mariage.icclyon@gmail.com",
       });
       if(response.ok){
         await verifyUseSendReceipt(response);

@@ -1,11 +1,11 @@
 "use client";
 
-import {sections,type Section} from "@/lib/workspace-access";
+import {sections,type Permission} from "@/lib/workspace-access";
 import Link from "next/link";
 import {IconAddressBook, IconCalendar, IconCamera, IconChevronUp, IconFileDescription, IconHeartHandshake, IconHome, IconLogout, IconSchool, IconSettings, IconUsers, IconX} from "@tabler/icons-react";
 import {MemberAvatar} from "@/components/member-avatar";
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
-import {profilePhotoPath} from "@/lib/profile-photo";
+
 import {directoryPath} from "@/lib/couple-directory";
 import type {TeamPerson} from "@/lib/types";
 import {Button} from "@/components/ui/button";
@@ -18,9 +18,9 @@ const mainLinks = [
   {page:"home", href:"/", label:"Tableau de bord", icon:IconHome},
   {page:"couples", href:"/couples/", ...sections.couples, icon:IconSchool},
   {page:"repertoire-couples", href:directoryPath, ...sections["repertoire-couples"], icon:IconAddressBook},
-  {page:"formulaires", href:"/formulaires/", ...sections.formulaires, icon:IconFileDescription},
+  {page:"formulaires", href:"/admin-com/", ...sections.formulaires, icon:IconFileDescription},
   {page:"enfants", href:"/enfants/", ...sections.enfants, icon:IconCalendar},
-  {page:"equipe", href:"/equipe/", ...sections.equipe, icon:IconUsers},
+  {page:"equipe", href:"/departement/", ...sections.equipe, icon:IconUsers},
 ] as const;
 export const workspaceLabels: Record<string,string> = {
   ...Object.fromEntries(mainLinks.map(({page,label})=>[page,label])),
@@ -44,7 +44,7 @@ function SidebarNavigation({links,page,label}:{
   </nav>;
 }
 
-export function AppSidebar({page, person, logout, access}: {access:Section[];page:string;person:TeamPerson;logout:()=>void}) {
+export function AppSidebar({page, person, logout, access}: {access:Permission[];page:string;person:TeamPerson;logout:()=>void}) {
   const {isMobile,setOpenMobile}=useSidebar();
   return <Sidebar variant="inset" collapsible="icon">
     <SidebarHeader className="relative px-2 py-3">
@@ -64,7 +64,7 @@ export function AppSidebar({page, person, logout, access}: {access:Section[];pag
       <SidebarGroup>
         <SidebarGroupLabel>Espace de travail</SidebarGroupLabel>
         <SidebarGroupContent>
-          <SidebarNavigation links={mainLinks.filter(link=>link.page==="home"||access.includes(link.page))} page={page} label="Navigation principale"/>
+          <SidebarNavigation links={mainLinks.filter(link=>access.includes(link.page))} page={page} label="Navigation principale"/>
         </SidebarGroupContent>
       </SidebarGroup>
     </SidebarContent>
@@ -77,10 +77,10 @@ export function AppSidebar({page, person, logout, access}: {access:Section[];pag
             <span className="truncate font-medium">{person.name}</span><IconChevronUp aria-hidden className="ml-auto"/>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="start" className="min-w-44">
-            {access.includes("formulaires")&&<DropdownMenuItem render={<Link href="/formulaires/"/>} onClick={()=>setOpenMobile(false)}><IconFileDescription/> Formulaires</DropdownMenuItem>}
-            {access.includes("equipe")&&<DropdownMenuItem render={<Link href="/equipe/"/>} onClick={()=>setOpenMobile(false)}><IconUsers/> Équipe</DropdownMenuItem>}
-            <DropdownMenuItem render={<Link href="/parametres/"/>} onClick={()=>setOpenMobile(false)}><IconSettings/> Paramètres</DropdownMenuItem>
-            {access.includes("equipe")&&<DropdownMenuItem render={<Link href={profilePhotoPath}/>} onClick={()=>setOpenMobile(false)}><IconCamera/> Ma photo</DropdownMenuItem>}
+            {access.includes("formsShortcut")&&<DropdownMenuItem render={<Link href="/formulaires/"/>} onClick={()=>setOpenMobile(false)}><IconFileDescription/> Formulaires</DropdownMenuItem>}
+            {access.includes("teamShortcut")&&<DropdownMenuItem render={<Link href="/equipe/"/>} onClick={()=>setOpenMobile(false)}><IconUsers/> Équipe</DropdownMenuItem>}
+            {access.includes("settingsShortcut")&&<DropdownMenuItem render={<Link href="/parametres/"/>} onClick={()=>setOpenMobile(false)}><IconSettings/> Paramètres</DropdownMenuItem>}
+            {access.includes("photoShortcut")&&<DropdownMenuItem render={<Link href="/ma-photo/"/>} onClick={()=>setOpenMobile(false)}><IconCamera/> Ma photo</DropdownMenuItem>}
             <DropdownMenuItem onClick={logout}><IconLogout/> Se déconnecter</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

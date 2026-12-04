@@ -4,7 +4,7 @@ import {ZodError} from "zod";
 import type {Member} from "../lib/types.ts";
 import {kindSchema} from "../lib/domain.ts";
 import {apply,caseDetail,intake,listCases,updateCase} from "./cases.ts";
-import {memberSections,caseSection, type Section} from "../lib/workspace-access.ts";
+import {effectivePermissions,sections,caseSection, type Section} from "../lib/workspace-access.ts";
 import {all,HttpError,forbidden,jsonBody,missing,select} from "./lib.ts";
 import {readProfilePhoto,updateProfilePhoto} from "./profile-photo.ts";
 import {createCouple,directoryList,editCouple,importCouples} from "./couple-directory.ts";
@@ -47,7 +47,7 @@ export async function handleBusiness(req:Request,parts:string[]){
     }
     const url=new URL(req.url);
     const session=await auth.api.getSession({headers:req.headers});
-    const current=session?await select<Member>(db,"SELECT id,name,director,deputy,pastoral,birth_day,birth_month,show_birthday FROM member WHERE email=?",
+    const current=session?await select<Member & {workspace_permissions:string|null}>(db,"SELECT workspace_permissions,id,name,director,deputy,pastoral,birth_day,birth_month,show_birthday FROM member WHERE email=? AND removed_at IS NULL",
       session.user.email.toLowerCase()):null;
     if(parts[0]==="inscriptions"&&parts.length===2){
       const kind=kindSchema.parse(parts[1]);
@@ -60,16 +60,16 @@ export async function handleBusiness(req:Request,parts:string[]){
     }
     if(!current||!session) throw new HttpError(401,"Connectez-vous pour accéder à l’espace équipe.");
     const assignments=await all<{pole:string}>(db,"SELECT pole FROM assignment WHERE member_id=?",current.id);
-    const access=memberSections(current.director,assignments.map(row=>row.pole));
+    const permissions=effectivePermissions(current.director,assignments.map(row=>row.pole),current.workspace_permissions);
+    const access=(Object.keys(sections) as Section[]).filter(key=>permissions.includes(key));
     function requireSection(section:Section){if(!access.includes(section))throw forbidden();}
-    if(parts[0]==="mariage"){requireSection("couples");if(parts[1]==="session")return respond(await marriageSession(db,current.id,url.searchParams,post?await jsonBody(req):null));return respond(await marriageFlow(db,current,parts,post?await jsonBody(req):null));}
     if(parts[0]==="inscription-interne")requireSection(caseSection(parts[1]));
     if(parts[0]==="dossiers"){
       const dossier=await select<{kind:string}>(db,"SELECT kind FROM dossier WHERE id=?",parts[1]);
-      if(!dossier)throw missing();
-      requireSection(caseSection(dossier.kind));
+      if(!dossier||!access.includes(caseSection(dossier.kind)))throw missing();
     }
-    if(parts[0]==="equipe"&&parts[1]==="organigramme")requireSection("equipe");
+    if(parts[0]==="equipe"&&parts[1]==="organigramme"){if(!permissions.includes("teamShortcut"))throw forbidden();}
+    if(parts[0]==="mariage"){requireSection("couples");if(parts[1]==="session")return respond(await marriageSession(db,current.id,url.searchParams,post?await jsonBody(req):null));return respond(await marriageFlow(db,current,parts,post?await jsonBody(req):null));}
     if(parts[0]==="equipe"&&parts[1]==="ceremonie")requireSection("enfants");
     if(parts[0]==="repertoire-couples"){
       requireSection("repertoire-couples");
@@ -84,10 +84,12 @@ export async function handleBusiness(req:Request,parts:string[]){
     if(parts[0]==="espace"&&parts.length===1&&!post) {
       const [rows,data,families]=await Promise.all([listCases(db,current),team(db,current),
         current.director?select<{total:number}>(db,"SELECT count(*) AS total FROM couple_directory"):null]);
-      const needsRoster=access.some(key=>["couples","enfants","equipe"].includes(key));
-      return respond({member:current,access,families:families?.total,cases:rows.filter(row=>access.includes(caseSection(row.kind))),
+      const teamAccess=permissions.includes("teamShortcut");
+      const needsRoster=teamAccess||access.some(key=>["couples","enfants"].includes(key));
+      return respond({member:current,access,permissions,openFormCount:access.includes("formulaires")?Object.values(data.intake).filter(Boolean).length:undefined,families:families?.total,cases:rows.filter(row=>access.includes(caseSection(row.kind))),
         team:{...data,people:needsRoster?data.people:data.people.filter(person=>person.id===current.id),
-          assignments:access.includes("equipe")?data.assignments:[],birthdays:access.includes("equipe")?data.birthdays:[],
+          assignments:teamAccess?data.assignments:[],birthdays:teamAccess||access.includes("equipe")?data.birthdays:[],
+          intake:permissions.includes("formsShortcut")?data.intake:{fiances:false,regularisation:false,enfants:false},
           ceremonies:access.includes("enfants")?data.ceremonies:[]}});
     }
     if(parts[0]==="equipe"&&parts[1]==="photo"){

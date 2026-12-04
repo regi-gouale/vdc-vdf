@@ -46,7 +46,7 @@ export async function caseDetail(db:Database,member:Member,id:string):Promise<Ca
   const {answers,note,assigned,...d}=await find(db,member,id);
   const editable=canEditCase(member,d.ref);
   const [followers,checked,history,speakers,savedNotes,flow]=await Promise.all([
-    all<Person>(db,`SELECT m.${personFields.replaceAll(",",",m.")} FROM follower f JOIN member m ON m.id=f.member_id WHERE f.dossier_id=? ORDER BY m.name`,id),
+    all<Person>(db,`SELECT m.${personFields.replaceAll(",",",m.")} FROM follower f JOIN member m ON m.id=f.member_id WHERE f.dossier_id=? AND m.removed_at IS NULL ORDER BY m.name`,id),
     checks(db,id),
     all<CaseDetail["history"][number]>(db,"SELECT a.label,a.created_at,m.name FROM activity a LEFT JOIN member m ON m.id=a.actor WHERE a.dossier_id=? ORDER BY a.id DESC",id),
     select<CaseDetail["speakers"]>(db,"SELECT moderator,preacher FROM ceremony_team WHERE dossier_id=?",id),
@@ -79,7 +79,10 @@ export async function apply(db:Database, kind:unknown, values:Record<string,unkn
     const id=crypto.randomUUID();
     first??=id;
     result.push(execute(db,`INSERT INTO dossier(id,kind,title,ref,answers,action,event_id,family_id,birth,known,formation)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?)`,id,selected,title,recipient,JSON.stringify(answers),action,event,family,birth,known,formation),
+      VALUES(?,?,?,COALESCE(
+        (SELECT id FROM member WHERE id=? AND removed_at IS NULL),
+        (SELECT ${intakeField[selected]} FROM settings WHERE id=1)
+      ),?,?,?,?,?,?,?)`,id,selected,title,recipient,JSON.stringify(answers),action,event,family,birth,known,formation),
       log(db,id,member?.id??null,"Inscription enregistrée"));
   };
   if(selected==="enfants"){
@@ -101,8 +104,8 @@ export async function apply(db:Database, kind:unknown, values:Record<string,unkn
     const dossierId=first;
     result.push(execute(db,"INSERT INTO registration_mail(dossier_id,audience,recipient) VALUES (?,'applicant',?)",
       dossierId,answers.email));
-    result.push(execute(db,"INSERT INTO registration_mail(dossier_id,audience,recipient) SELECT ?,'referrer',email FROM member WHERE id=?",
-      dossierId,recipient));
+    result.push(execute(db,"INSERT INTO registration_mail(dossier_id,audience,recipient) SELECT d.id,'referrer',m.email FROM dossier d JOIN member m ON m.id=d.ref WHERE d.id=?",
+      dossierId));
     await db.batch(result);
     after(async()=>{
       try{
@@ -162,7 +165,7 @@ export async function updateCase(db:Database,member:Member,id:string,op:string,i
       if(followers.includes(d.ref)) throw invalid("Le référent est déjà affecté.");
       const result=await db.batch([
         execute(db,"DELETE FROM follower WHERE dossier_id=? AND "+whenCurrent,id,id,revision),
-        ...followers.map(target=>execute(db,"INSERT INTO follower(dossier_id,member_id) SELECT ?,? WHERE "+whenCurrent,id,target,id,revision)),
+        ...followers.map(target=>execute(db,"INSERT INTO follower(dossier_id,member_id) SELECT ?,? WHERE EXISTS(SELECT 1 FROM member WHERE id=? AND removed_at IS NULL) AND "+whenCurrent,id,target,target,id,revision)),
         execute(db,"UPDATE dossier SET revision=revision+1 WHERE id=? AND revision=?",id,revision),
         log(db,id,member.id,"Équipe de suivi mise à jour",true),
       ]);

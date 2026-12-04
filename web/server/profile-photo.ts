@@ -41,7 +41,7 @@ export async function updateProfilePhoto(db:Database,memberId:number,input:unkno
 }
 
 export async function readProfilePhoto(db:Database,memberId:string){
-  const photo=await select<{jpeg:string}>(db,"SELECT jpeg FROM member_photo WHERE member_id=?",Number(memberId));
+  const photo=await select<{jpeg:string}>(db,"SELECT p.jpeg FROM member_photo p JOIN member m ON m.id=p.member_id WHERE p.member_id=? AND m.removed_at IS NULL",Number(memberId));
   if(!photo) throw missing();
   return new Response(decode(photo.jpeg),{headers:{
     "Content-Type":"image/jpeg","Cache-Control":"private, no-store","Cross-Origin-Resource-Policy":"same-origin",
