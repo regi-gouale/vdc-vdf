@@ -602,7 +602,8 @@ export async function verifyBrowser(base,password,readInvitation) {
     assert.equal(persisted.answers.partner_baptism,"En décembre 2021");
     await deepLink.getByRole("button",{name:"Modifier les réponses"}).click();
     await answers.waitFor();
-    assert.equal(new URL(deepLink.url()).searchParams.get("id"),"couple");
+    assert.equal(new URL(deepLink.url()).searchParams.has("id"),false);
+    assert.match(new URL(deepLink.url()).pathname,/^\/dossiers\/couple-de-recette-\d+\/?$/);
     const close=answers.getByRole("button",{name:"Fermer"});
     const answerBody=answers.locator('[data-slot="dialog-body"]');
     await answerBody.evaluate(body=>body.scrollTop=body.scrollHeight);

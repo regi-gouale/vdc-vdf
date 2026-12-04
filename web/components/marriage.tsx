@@ -130,7 +130,7 @@ export function Marriage({member,cases,register,refresh}:{member:Member;cases:Do
   }
   return <><header className="page-heading"><h1>Mariage</h1><div className="actions">
     <CoupleIntakeMenu register={register} label="Nouveau dossier"/></div></header>
-    <Tabs value={tab} onValueChange={selectTab}><TabsList className="max-w-full h-auto max-sm:w-full max-sm:[&>button]:whitespace-normal max-sm:[&>button]:px-1 max-sm:[&>button]:leading-tight" variant="line" aria-label="Activité mariage"><TabsTrigger value="couples">Suivi des couples</TabsTrigger><TabsTrigger value="preparation">Préparation de la formation</TabsTrigger><TabsTrigger value="formation">Session de formation</TabsTrigger></TabsList>
+    <Tabs value={tab} onValueChange={selectTab}><TabsList className="h-auto max-w-full flex-wrap justify-start gap-y-2 [&>button]:flex-none" variant="line" aria-label="Activité mariage"><TabsTrigger value="couples">Suivi des couples</TabsTrigger><TabsTrigger value="preparation">Préparation de la formation</TabsTrigger><TabsTrigger value="formation">Session de formation</TabsTrigger></TabsList>
     <TabsContent value="preparation"><TrainingPreparation selected={formation} setSelected={selectFormation}/></TabsContent><TabsContent value="formation"><MarriageSession formation={formation} session={session} selectFormation={selectFormation}/></TabsContent><TabsContent value="couples">
     {error&&<div><ErrorNotice error={error}/><Button variant="outline" onClick={()=>{setError("");setReload(v=>v+1);void refresh().catch(e=>setError(e.message));}}>Recharger le suivi</Button></div>}
     <div className="grid items-start gap-4 md:grid-cols-[minmax(14rem,1fr)_2fr]">
