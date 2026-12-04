@@ -564,7 +564,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     await mobile.getByRole("searchbox",{name:"Rechercher un couple"}).fill("Solene");
     const imported=mobile.getByRole("row").filter({hasText:"Moreau"});
     await imported.getByText("Julien, Zoé",{exact:true}).waitFor();
-    await imported.getByText("14 mai 2012",{exact:true}).waitFor();
+    await imported.getByText("lundi 14 mai 2012",{exact:true}).waitFor();
     await mobile.addInitScript(()=>{
       Object.defineProperty(navigator,"clipboard",{configurable:true,value:{
         writeText:async()=>{throw new DOMException("Denied","NotAllowedError");},
@@ -605,9 +605,12 @@ export async function verifyBrowser(base,password,readInvitation) {
     assert.equal(new URL(deepLink.url()).searchParams.has("id"),false);
     assert.match(new URL(deepLink.url()).pathname,/^\/dossiers\/couple-de-recette-\d+\/?$/);
     const close=answers.getByRole("button",{name:"Fermer"});
-    const answerBody=answers.locator('[data-slot="dialog-body"]');
-    await answerBody.evaluate(body=>body.scrollTop=body.scrollHeight);
-    assert.ok(await answerBody.evaluate(body=>body.scrollTop>0));
+    await deepLink.waitForFunction(()=>{
+      const body=document.querySelector('[role="dialog"] [data-slot="dialog-body"]');
+      if(!body)return false;
+      body.scrollTop=body.scrollHeight;
+      return body.scrollTop>0;
+    });
     const closeBox=await close.boundingBox();
     assert.ok(closeBox&&closeBox.y>=0&&closeBox.y+closeBox.height<=500);
     await close.click();
