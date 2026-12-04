@@ -1009,6 +1009,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     await invitedPage.waitForURL(base+"/");
     const invitedSession=await (await invitedPage.request.get(base+"/api/auth/get-session")).json();
     assert.equal(invitedSession.user.email,invitedAddress);
+    await admin.reload();
     await admin.getByRole("tab",{name:"Membres",exact:true}).click();
     const invitedRosterRow=administratorRoster.getByRole("button",{name:"invite-navigateur",exact:true});
     await invitedRosterRow.click();
