@@ -1,3 +1,5 @@
+import {after} from "next/server";
+import {dispatchRegistrationMail,mailConfiguration} from "./registration-mail.ts";
 import type {D1PreparedStatement} from "@cloudflare/workers-types";
 import type {Database} from "./d1.ts";
 import {z} from "zod";
@@ -56,12 +58,12 @@ export async function intake(db:Database,kind:unknown){
   const recipient=config?.[intakeField[selected]];
   return {active:acceptsApplications(selected,recipient,ceremonies.length>0),ceremonies,recipient};
 }
-export async function apply(db:Database, kind:unknown, values:Record<string,unknown>, member?:Member) {
+export async function apply(db:Database, kind:unknown, values:Record<string,unknown>, origin:string, member?:Member) {
   const selected=kindSchema.parse(kind);
   const {active,ceremonies,recipient}=await intake(db,kind);
   if(!active||!recipient) throw conflict("Les inscriptions à ce parcours sont fermées.");
   if (values.website) return {};
-  const answers=readAnswers(selected,values.answers);
+  const answers=readAnswers(selected,values.answers,true);
   const result:ReturnType<typeof execute>[]=[];
   let first:string|undefined;
   const create=(title:string,action:string,event:string|null,family:string|null,birth:string|null,known:string)=>{
@@ -86,7 +88,23 @@ export async function apply(db:Database, kind:unknown, values:Record<string,unkn
   } else {
     create([answers.first+" "+answers.last,answers.partner].filter(Boolean).join(" & "),"Examiner la nouvelle inscription",null,null,null,"unknown");
   }
-  await db.batch(result);
+  if(first&&answers.email&&mailConfiguration()){
+    const dossierId=first;
+    result.push(execute(db,"INSERT INTO registration_mail(dossier_id,audience,recipient) VALUES (?,'applicant',?)",
+      dossierId,answers.email));
+    result.push(execute(db,"INSERT INTO registration_mail(dossier_id,audience,recipient) SELECT ?,'referrer',email FROM member WHERE id=?",
+      dossierId,recipient));
+    await db.batch(result);
+    after(async()=>{
+      try{
+        await dispatchRegistrationMail(db,origin,dossierId);
+      }catch{
+        console.error(JSON.stringify({event:"vdc_registration_mail_dispatch_error"}));
+      }
+    });
+  }else{
+    await db.batch(result);
+  }
   return member&&(member.director||member.id===recipient)?{id:first}:{};
 }
 

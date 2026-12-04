@@ -44,7 +44,7 @@ export async function handleBusiness(req:Request,parts:string[]){
     if(parts[0]==="inscriptions"&&parts.length===2){
       const kind=kindSchema.parse(parts[1]);
       if(post) await publicLimit(req,db,secret);
-      if(post) {await apply(db,kind,await jsonBody(req));return respond({ok:true},201);}
+      if(post) {await apply(db,kind,await jsonBody(req),origin);return respond({ok:true},201);}
       const {active,ceremonies}=await intake(db,kind);
       return respond({active,ceremonies});
     }
@@ -67,7 +67,7 @@ export async function handleBusiness(req:Request,parts:string[]){
       if(parts.length===3&&!post&&/^[1-9]\d{0,14}$/.test(parts[2])) return await readProfilePhoto(db,parts[2]);
       throw missing();
     }
-    if(parts[0]==="inscription-interne"&&parts.length===2&&post) return respond(await apply(db,parts[1],await jsonBody(req),current),201);
+    if(parts[0]==="inscription-interne"&&parts.length===2&&post) return respond(await apply(db,parts[1],await jsonBody(req),origin,current),201);
     if(parts[0]==="dossiers"&&parts.length===2&&!post) return respond(await caseDetail(db,current,parts[1]));
     if(parts[0]==="dossiers"&&parts.length===3&&post){
       await updateCase(db,current,parts[1],parts[2],await jsonBody(req));

@@ -54,3 +54,9 @@ Après la première livraison, activer `VDC_MONITOR_ENABLED=true` dans les varia
 Les liens publics sur le domaine de production seront `/inscriptions/fiances/`, `/inscriptions/regularisation/` et `/inscriptions/enfants/`. La page enfants propose les cérémonies ouvertes et à venir.
 
 Les questionnaires d’origine restent disponibles. [Google Forms EP1MR](https://forms.gle/cCnt45N8aV38QLaC7) · [Google Forms EP1MT](https://forms.gle/8sBQaN7924pbwrUN7)
+
+### Mails d’inscription avec useSend
+
+Dans useSend, vérifier le domaine expéditeur et créer une clé dédiée à VDC/VDF. Dans Vercel Production, renseigner `VDC_MAIL_FROM` avec l’adresse expéditrice vérifiée, `VDC_USESEND_API_KEY` avec la clé d’envoi et `VDC_MAIL_RETRY_SECRET` avec un secret aléatoire. Définir aussi ce dernier dans l’environnement GitHub `vdc-production` pour activer la reprise des envois.
+
+Une inscription publique ou saisie par l’équipe déclenche un accusé de réception et une alerte au référent. Une inscription groupée de plusieurs enfants produit une seule paire de mails. Sans expéditeur et clé configurés, l’inscription reste disponible et les nouveaux mails ne sont pas mis en file. Après activation, D1 conserve les messages en attente et les échecs définitifs. Les relances utilisent la même clé d’idempotence, que useSend conserve pendant 24 heures.

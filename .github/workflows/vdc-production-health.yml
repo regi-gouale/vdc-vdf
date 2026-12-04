@@ -25,3 +25,21 @@ jobs:
       - run: node web/scripts/release.mjs monitor
         env:
           VDC_APP_ORIGIN: ${{ vars.VDC_APP_ORIGIN }}
+
+  retry-registration-mail:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    environment: vdc-production
+    concurrency: vdc-registration-mail
+    steps:
+      - name: Relancer les mails en attente
+        env:
+          VDC_APP_ORIGIN: ${{ vars.VDC_APP_ORIGIN }}
+          VDC_MAIL_RETRY_SECRET: ${{ secrets.VDC_MAIL_RETRY_SECRET }}
+        run: |
+          if [ -n "$VDC_MAIL_RETRY_SECRET" ]; then
+            curl --fail --silent --show-error --max-time 30 --request POST \
+              --header "Authorization: Bearer $VDC_MAIL_RETRY_SECRET" \
+              "$VDC_APP_ORIGIN/api/registration-mail"
+          fi

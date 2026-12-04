@@ -144,6 +144,13 @@
         []
       ],
       [
+        "email",
+        "E-mail de contact",
+        "email",
+        false,
+        []
+      ],
+      [
         "campus",
         "Êtes-vous membres d’ICC ?",
         "yes-no-text",

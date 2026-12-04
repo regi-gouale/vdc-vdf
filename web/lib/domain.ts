@@ -29,15 +29,15 @@ export const required = (max:number) => clean(max).min(1,"Champ requis.");
 export const isoDay = z.iso.date("Vérifiez la date renseignée.");
 export const optionalDay = z.union([isoDay,z.literal("")]).optional();
 export const id = z.string().min(1).max(64).regex(/^[a-zA-Z0-9-]+$/);
-export const fieldsFor = (kind:Kind):Field[] => {
+export const fieldsFor = (kind:Kind,registration=false):Field[] => {
   const result = kind === "enfants" ? data.CHILD_FIELDS : data.MARRIAGE_FIELDS[kind];
   return result.map(([key,label,input,required,choices,detailLabel])=>[
-    String(key),String(label),String(input),Boolean(required),Array.isArray(choices)?choices:[],
+    String(key),String(label),String(input),Boolean(required)||(registration&&key==="email"),Array.isArray(choices)?choices:[],
     typeof detailLabel==="string"?detailLabel:undefined,
   ]);
 };
-export function readAnswers(kind:Kind, input:unknown) {
-  const fields = fieldsFor(kind);
+export function readAnswers(kind:Kind, input:unknown, registration=false) {
+  const fields = fieldsFor(kind,registration);
   const shape = Object.fromEntries(fields.map(([name,label,type,needs,choices])=>{
     const legacy = type==="email" ? z.email("Vérifiez votre adresse e-mail.").max(254)
       : clean(type==="textarea"||type==="yes-no-text"?1200:254)

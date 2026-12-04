@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {spawn,spawnSync} from "node:child_process";
 import {randomUUID} from "node:crypto";
-import {mkdtempSync,rmSync,writeFileSync} from "node:fs";
+import {mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {hashPassword} from "better-auth/crypto";
@@ -56,9 +56,13 @@ try{
       event_id:"presentation",birth:dayIn(-180),participation:"confirmed",answers:"{}"}));
   writeFileSync(sql,rows.join("\n"),{mode:0o600});
   run(["d1","execute","DB","--local","--persist-to",dir,"--file",sql]);
-  server=spawn(process.execPath,["node_modules/next/dist/bin/next","start","--hostname","127.0.0.1","--port",String(port)],{
+  const mailLog=join(dir,"mail.jsonl");
+  writeFileSync(mailLog,"",{mode:0o600});
+  const mailRetrySecret=randomUUID();
+  server=spawn(process.execPath,["--import","./scripts/mock-usesend.mjs","node_modules/next/dist/bin/next","start","--hostname","127.0.0.1","--port",String(port)],{
     stdio:["ignore","pipe","pipe"],detached:true,
-    env:{...env,BETTER_AUTH_URL:base,BETTER_AUTH_SECRET:randomUUID()+randomUUID(),VDC_D1_LOCAL:"1",VDC_D1_PERSIST:dir},
+    env:{...env,BETTER_AUTH_URL:base,BETTER_AUTH_SECRET:randomUUID()+randomUUID(),VDC_D1_LOCAL:"1",VDC_D1_PERSIST:dir,
+      VDC_MAIL_FROM:"vdc@example.test",VDC_USESEND_API_KEY:"mock-key",VDC_TEST_MAIL_LOG:mailLog,VDC_MAIL_RETRY_SECRET:mailRetrySecret},
   });
   let logs="";
   server.stdout.on("data",chunk=>logs=(logs+chunk).slice(-5000));
@@ -278,6 +282,30 @@ try{
   assert.equal(createdCase.ref,4);
   assert.equal(createdCase.editable,true);
   const childPath="/api/vdc/dossiers/"+createdId;
+  assert.equal((await call("/api/registration-mail",{})).status,404);
+  const registration={first:"Inès",last:"Recette",phone:"0600000000",campus:{answer:"Non"}};
+  assert.equal((await call(regularisationForm,{answers:registration})).status,400);
+  assert.equal((await call(regularisationForm,{answers:{...registration,email:"regularisation@example.test"}})).status,201);
+  assert.equal((await call(fiancesForm,{answers:legacyAnswers})).status,201);
+  const childRegistration={answers:{parent:"Famille groupée",email:"groupe@example.test"},event:"presentation",
+    children:[{name:"Premier enfant",birth:equalsTwo},{name:"Deuxième enfant",birth:equalsTwo}]};
+  assert.equal((await call(childForm,childRegistration)).status,201);
+  assert.equal((await call(childForm,{...childRegistration,website:"robot"})).status,201);
+  const sentMail=()=>readFileSync(mailLog,"utf8").trim().split("\n").filter(Boolean).map(line=>JSON.parse(line));
+  for(let i=0;i<30&&sentMail().length<10;i++)await new Promise(resolve=>setTimeout(resolve,100));
+  const mail=sentMail();
+  assert.equal(mail.filter(message=>message.to==="groupe@example.test").length,1);
+  assert.equal(mail.filter(message=>message.to==="famille@example.test").length,1);
+  assert.equal(mail.filter(message=>message.to==="parent@example.test").length,1);
+  assert.equal(mail.filter(message=>message.to==="member4@example.test").length,3);
+  assert.ok(mail.find(message=>message.to==="member4@example.test"&&message.text.includes(createdId)));
+  assert.equal((await fetch(base+"/api/registration-mail",{method:"POST",headers:{Authorization:"Bearer "+mailRetrySecret}})).status,204);
+  assert.equal(mail.filter(message=>message.to==="regularisation@example.test").length,1);
+  assert.equal(mail.filter(message=>message.to==="couple@example.test").length,1);
+  assert.equal(mail.filter(message=>message.to==="member2@example.test").length,2);
+  assert.equal(new Set(mail.map(message=>message.key)).size,10);
+  assert.equal(sentMail().length,10);
+
   assert.equal((await call(childPath+"/enfant",{
     title:createdCase.title,birth:createdCase.birth,known:"yes",presence:"unmarked",photo:"none",
     participation:"waiting",certificate:"draft",revision:createdCase.revision,

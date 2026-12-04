@@ -133,9 +133,9 @@ function YesNoField({name,label,type,detailLabel,value=""}:{
   </div>;
 }
 
-export function AnswerFields({kind,values={}}:{kind:Kind;values?:Record<string,string>}){
+export function AnswerFields({kind,values={},registration=false}:{kind:Kind;values?:Record<string,string>;registration?:boolean}){
   const auto:Record<string,string>={last:"family-name",first:"given-name",phone:"tel",email:"email",parent:"name",address:"street-address"};
-  const fields=fieldsFor(kind);
+  const fields=fieldsFor(kind,registration);
   const render=([key,label,type,required,,detailLabel]:(typeof fields)[number])=>{
     const value=values[key]??"";
     if(type==="duration")return <DurationField key={key} name={key} label={label} value={value}/>;
@@ -220,7 +220,7 @@ export function Application({kind,internal=false,initialCeremony,back,created}:{
         {child?<><Field label="Cérémonie *"><FormSelect name="ceremonie" value={event||null} onValueChange={value=>setEvent(value??"")} required
           placeholder="Choisir une cérémonie" options={data.ceremonies.map(c=>({value:c.id,label:`${dateFr(c.day)} · ${c.place}`}))}/></Field>
           <section className="form-section border-t pt-5">
-            <h2>Famille</h2><AnswerFields kind={kind}/>
+            <h2>Famille</h2><AnswerFields kind={kind} registration/>
             {internal&&<Field label="Famille connue de l’équipe ?"><FormSelect name="known" defaultValue="unknown" options={knownFamilyOptions}/></Field>}
           </section>
           <section className="form-section">
@@ -235,7 +235,7 @@ export function Application({kind,internal=false,initialCeremony,back,created}:{
             </div></fieldset>;
           })}
           </section>
-        </>:<AnswerFields kind={kind}/>}
+        </>:<AnswerFields kind={kind} registration/>}
         <p className="privacy">{notice}</p>
       </DataForm>:data&&<div className="notice grid gap-2">
         <p>Les inscriptions sont fermées pour le moment.</p>
