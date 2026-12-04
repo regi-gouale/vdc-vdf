@@ -24,7 +24,7 @@ export function TeamOrganization({people,assignments}:OrganizationProps){
     {label:"Adjoint",person:people.find(person=>person.deputy)},
   ];
   return <>
-    <ul aria-label="Coordination de l’équipe" className="grid gap-3 border-b bg-muted/55 px-4 py-4 sm:grid-cols-2 sm:gap-4">
+    <ul aria-label="Coordination de l’équipe" className="grid gap-3 border-y border-border py-3 sm:grid-cols-2 sm:gap-4">
       {leaders.map(({label,person})=><li key={label} className="flex min-w-0 items-center gap-3">
         {person&&<MemberAvatar person={person}/>}
         <div className="min-w-0">
@@ -33,11 +33,11 @@ export function TeamOrganization({people,assignments}:OrganizationProps){
         </div>
       </li>)}
     </ul>
-    <ul className="divide-y divide-border px-4">
+    <ul className="divide-y divide-border">
       {poles.map(pole=>{
         const assigned=assignments.filter(row=>row.pole===pole)
           .sort((a,b)=>Number(a.role==="Membre")-Number(b.role==="Membre")||a.name.localeCompare(b.name,"fr"));
-        return <li key={pole} className="grid min-w-0 gap-2 py-3.5 sm:py-4">
+        return <li key={pole} className="grid min-w-0 gap-1.5 py-3">
           <h3 className="text-sm">{pole}</h3>
           {assigned.length?<ul className="grid gap-2">
             {assigned.map(row=><li key={row.member_id} className="flex min-w-0 items-start justify-between gap-3">

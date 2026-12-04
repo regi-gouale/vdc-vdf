@@ -9,15 +9,15 @@ import {Button} from "./ui/button";
 import {InputGroup,InputGroupAddon,InputGroupInput} from "./ui/input-group";
 import type {TeamData} from "./workspace";
 
-export function TeamRoster({people,assignments,choose}:{
+export function TeamRoster({people,assignments=[],choose}:{
   people:TeamPerson[];
-  assignments:TeamData["assignments"];
+  assignments?:TeamData["assignments"];
   choose?:(id:number,trigger:HTMLButtonElement)=>void;
 }){
   const [search,setSearch]=useState("");
   const query=foldName(search);
   const matches=people.filter(person=>foldName(person.name).includes(query));
-  return <div className="stack">
+  return <div className="grid gap-2">
     <InputGroup className="min-h-11">
       <InputGroupAddon><IconSearch aria-hidden/></InputGroupAddon>
       <InputGroupInput type="search" aria-label="Rechercher un membre" placeholder="Rechercher un membre"
@@ -27,7 +27,7 @@ export function TeamRoster({people,assignments,choose}:{
       {matches.map(person=>{
         const leadership=person.director?"Responsable":person.deputy?"Adjoint":"";
         const roles=assignments.filter(assignment=>assignment.member_id===person.id)
-          .map(assignment=>choose?`${assignment.pole} · ${assignment.role}`:assignment.pole);
+          .map(assignment=>`${assignment.pole} · ${assignment.role}`);
         const details=[leadership,...roles].filter(Boolean).join(" · ");
         const identity=<>
           <MemberAvatar person={person}/>
@@ -43,6 +43,6 @@ export function TeamRoster({people,assignments,choose}:{
           </Button>:<div className="flex min-w-0 items-center gap-3 py-2.5">{identity}</div>}
         </li>;
       })}
-    </ul>:<p role="status" className="footnote">{query?"Aucun membre ne correspond à cette recherche.":"Aucun membre dans l’équipe."}</p>}
+    </ul>:<p role="status" className="footnote">{query?"Aucun membre trouvé.":"Aucun membre dans l’équipe."}</p>}
   </div>;
 }

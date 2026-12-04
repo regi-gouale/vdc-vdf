@@ -397,22 +397,20 @@ export async function verifyBrowser(base,password,readInvitation) {
     assert.equal(await baptismDuration.getByRole("spinbutton",{name:"Nombre"}).inputValue(),"2");
     await mobile.goto(base+"/equipe/");
     await mobile.getByRole("button",{name:"Ma photo",exact:true}).waitFor();
-    const teamSections=mobile.getByRole("navigation",{name:"Sections de l’équipe"});
-    const groupLink=name=>teamSections.getByRole("link",{name,exact:true});
+    const details=(title)=>mobile.locator("summary").getByText(title,{exact:true});
     await audit(mobile,"26-equipe-mobile");
-    await groupLink("Anniversaires").tap();
-    await mobile.waitForURL(url=>url.hash==="#anniversaires");
     const upcomingBirthdays=mobile.getByRole("region",{name:"Anniversaires",exact:true});
+    assert.equal(await upcomingBirthdays.isVisible(),false);
+    await details("Anniversaires").tap();
     assert.deepEqual(await upcomingBirthdays.locator(".birthday-list li > span").allTextContents(),["Leslie","Ruth"]);
-    await groupLink("Membres").tap();
-    await mobile.waitForURL(url=>url.hash==="#membres");
+    await details("Anniversaires").tap();
     const teamRoster=mobile.getByRole("region",{name:"Membres",exact:true});
     const memberSearch=teamRoster.getByRole("searchbox",{name:"Rechercher un membre"});
     await memberSearch.fill("evenements");
     await teamRoster.getByText("Événements",{exact:true}).waitFor();
     assert.equal(await teamRoster.getByRole("listitem").count(),1);
     await memberSearch.fill("personne introuvable");
-    await teamRoster.getByText("Aucun membre ne correspond à cette recherche.").waitFor();
+    await teamRoster.getByText("Aucun membre trouvé.").waitFor();
     await memberSearch.clear();
     await mobile.getByRole("button",{name:"Ma photo",exact:true}).tap();
     const photoDialog=mobile.getByRole("dialog",{name:"Ma photo"});
@@ -439,6 +437,20 @@ export async function verifyBrowser(base,password,readInvitation) {
     assert.equal((await fetch(base+photoUrl)).status,401);
     await desktop.reload();
     await desktop.getByRole("region",{name:"Membres",exact:true}).locator(photoByMember).waitFor();
+    await audit(desktop,"26-equipe-bureau");
+    const fonts=await desktop.evaluate(()=>{
+      const html=document.documentElement;
+      html.style.setProperty("--font-inter","initial");
+      html.style.setProperty("--font-montserrat","initial");
+      try{
+        return [getComputedStyle(document.body).fontFamily,getComputedStyle(document.querySelector("h1")).fontFamily];
+      }finally{
+        html.style.removeProperty("--font-inter");
+        html.style.removeProperty("--font-montserrat");
+      }
+    });
+    assert.match(fonts[0],/^Inter/);
+    assert.match(fonts[1],/^Montserrat/);
     const response=await desktop.request.get(base+photoUrl);
     assert.equal(response.headers()["content-type"],"image/jpeg");
     assert.match(response.headers()["cache-control"],/no-store/);
@@ -457,7 +469,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     assert.notEqual(await savedPhoto.getAttribute("src"),photoUrl);
 
     await mobile.setViewportSize({width:844,height:390});
-    await groupLink("Organigramme").tap();
+    await details("Organigramme").tap();
     const organization=mobile.getByRole("region",{name:"Organigramme",exact:true});
     const editOrganization=organization.getByRole("button",{name:"Modifier l’organigramme",exact:true});
     assert.equal(await editOrganization.evaluate(button=>getComputedStyle(button).minHeight),"44px");
@@ -949,7 +961,12 @@ export async function verifyBrowser(base,password,readInvitation) {
     await freshLogin.close();
     assert.deepEqual(errors,[]);
     await admin.goto(base+"/equipe/");
-    await admin.getByRole("button",{name:"Inviter un membre",exact:true}).click();
+    const inviteMember=admin.getByRole("button",{name:"Inviter un membre",exact:true});
+    await inviteMember.waitFor();
+    await audit(admin,"26-equipe-responsable-bureau");
+    await admin.setViewportSize({width:320,height:740});
+    await audit(admin,"26-equipe-responsable-mobile");
+    await inviteMember.click();
     const invitationDialog=admin.getByRole("dialog",{name:"Inviter un membre"});
     const invitedAddress="invite-navigateur@example.test";
     await invitationDialog.getByLabel("Adresse e-mail").fill(invitedAddress);

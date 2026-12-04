@@ -1,15 +1,14 @@
 "use client";
 import {useId,useState,type ReactNode} from "react";
 import {parseAsStringEnum,useQueryState} from "nuqs";
-import {IconCake,IconCamera,IconChevronRight,IconInbox,IconLock,IconShieldCheck,IconSitemap,IconUser,IconUserPlus} from "@tabler/icons-react";
+import {IconCake,IconCamera,IconChevronDown,IconChevronRight,IconInbox,IconLock,IconShieldCheck,IconSitemap,IconUser,IconUserPlus} from "@tabler/icons-react";
 import {addMonths,format,getDaysInMonth,isValid,parse} from "date-fns";
 import {fr} from "date-fns/locale/fr";
 import {api} from "@/lib/api";
-import {cn} from "@/lib/utils";
 import type {Member} from "@/lib/types";
 import {DataForm,Field,FormSelect,text} from "./forms";
 import {Checkbox} from "./ui/checkbox";
-import {Button,buttonVariants} from "./ui/button";
+import {Button} from "./ui/button";
 import {Card} from "./ui/card";
 import {EditorDialog} from "./editor-dialog";
 import {CollaboratorAccountDialog,InviteMemberDialog,PasswordChangeDialog,ProfileNameDialog,TeamPermissionsDialog,teamAccountLabel} from "./account-settings";
@@ -30,7 +29,6 @@ const monthOptions=[emptyDateOption,...Array.from({length:12},(_,i)=>({
   value:String(i+1),label:format(addMonths(birthdayReference,i),"LLLL",{locale:fr}),
 }))];
 const closedIntake={value:"",label:"Inscriptions fermées"};
-const teamSections=[["organigramme","Organigramme"],["anniversaires","Anniversaires"],["membres","Membres"]] as const;
 
 function birthdayText(day:number|null,month:number|null){
   if(!day||!month)return "";
@@ -75,36 +73,28 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
   };
   const visible=panel==="photo"&&profile||panel==="anniversaire"||panel==="organigramme"&&data.manage;
   const heading=panel==="photo"?"Ma photo":panel==="anniversaire"?"Mon anniversaire":"Modifier l’organigramme";
-  return <div data-page="team" className="grid min-w-0 gap-5 sm:gap-6">
-    <div className="page-heading">
+  return <div data-page="team" className="grid w-full max-w-3xl min-w-0 gap-6 sm:gap-8">
+    <header className="page-heading">
       <h1>Équipe</h1>
-      {!!member.director&&<Button onClick={()=>set("inviter")}><IconUserPlus aria-hidden/> Inviter un membre</Button>}
-    </div>
-    <nav aria-label="Sections de l’équipe" className="sticky top-(--safe-top) z-10 w-full rounded-xl border border-border bg-background p-1 sm:w-fit lg:static">
-      <div className="grid grid-cols-[1.15fr_1.05fr_0.8fr] gap-0.5 sm:flex">
-        {teamSections.map(([id,label])=><a key={id} href={"#"+id} className={cn(buttonVariants({variant:"ghost"}),
-          "h-11 min-w-0 rounded-lg px-1 text-[13px] focus-visible:ring-inset sm:px-3 sm:text-sm")}>{label}</a>)}
+      {!!member.director&&<Button className="min-h-11" onClick={()=>set("inviter")}><IconUserPlus aria-hidden/> Inviter un membre</Button>}
+    </header>
+    <div role="status" className={message?"notice":"sr-only"}>{message}</div>
+    <section id="membres" aria-labelledby="team-members-title" className="grid min-w-0 gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <h2 id="team-members-title">Membres <span aria-hidden="true" className="ml-1 font-sans text-sm font-normal text-muted-foreground">({people.length})</span></h2>
+        <Button variant="ghost" className="min-h-11 px-2" onClick={()=>set("photo")}><IconCamera aria-hidden/> Ma photo</Button>
       </div>
-    </nav>
-    <div role="status" className={message?undefined:"sr-only"}>{message&&<p className="notice">{message}</p>}</div>
-    <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-      <TeamSection id="organigramme" title="Organigramme" action={data.manage&&
-        <Button variant="outline" aria-label="Modifier l’organigramme" onClick={()=>set("organigramme")}>Modifier</Button>}>
+      <TeamRoster people={people}/>
+    </section>
+    <div className="divide-y border-y border-border">
+      <TeamDetails id="organigramme" title="Organigramme">
+        {data.manage&&<Button variant="outline" className="min-h-11 w-fit" onClick={()=>set("organigramme")}>Modifier l’organigramme</Button>}
         <TeamOrganization people={people} assignments={data.assignments}/>
-      </TeamSection>
-      <div className="grid min-w-0 gap-6">
-        <TeamSection id="anniversaires" title="Anniversaires" action={
-          <Button variant="outline" onClick={()=>set("anniversaire")}>Mon anniversaire</Button>}>
-          <div className="grid gap-3 p-4">
-            {!!data.birthdays.length&&<p className="footnote">Aujourd’hui et les 29 prochains jours</p>}
-            <BirthdayList birthdays={data.birthdays} highlightToday/>
-          </div>
-        </TeamSection>
-        <TeamSection id="membres" title="Membres" action={
-          <Button variant="outline" onClick={()=>set("photo")}><IconCamera aria-hidden/> Ma photo</Button>}>
-          <div className="p-4"><TeamRoster people={people} assignments={data.assignments}/></div>
-        </TeamSection>
-      </div>
+      </TeamDetails>
+      <TeamDetails id="anniversaires" title="Anniversaires">
+        <BirthdayList birthdays={data.birthdays} highlightToday/>
+        <Button variant="outline" className="min-h-11 w-fit" onClick={()=>set("anniversaire")}>Modifier mon anniversaire</Button>
+      </TeamDetails>
     </div>
     {panel&&visible&&<EditorDialog title={heading} description={panel==="photo"||panel==="anniversaire"?member.name:"Équipe"} close={()=>void setPanel(null)}>
       {panel==="photo"&&profile&&<ProfilePhotoEditor person={profile} saved={finish}/>}
@@ -121,14 +111,16 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
   </div>;
 }
 
-function TeamSection({id,title,action,children}:{id:string;title:string;action:ReactNode;children:ReactNode}){
-  return <section id={id} aria-labelledby={id+"-title"} tabIndex={-1} className="grid min-w-0 scroll-mt-18 gap-2.5">
-    <div className="heading min-h-9 items-center gap-2">
-      <h2 id={id+"-title"}>{title}</h2>
-      {action}
-    </div>
-    <Card className="gap-0 rounded-2xl border border-border p-0 shadow-none ring-0">{children}</Card>
-  </section>;
+function TeamDetails({id,title,children}:{id:string;title:string;children:ReactNode}){
+  return <details id={id} className="group min-w-0">
+    <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 py-3 [&::-webkit-details-marker]:hidden">
+      <span className="font-heading text-base font-semibold">{title}</span>
+      <IconChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground group-open:rotate-180"/>
+    </summary>
+    <section aria-label={title} className="grid min-w-0 gap-3 pb-4">
+      {children}
+    </section>
+  </details>;
 }
 
 export function TeamSettings({data,member,refresh}:{data:TeamData;member:Member;refresh:()=>Promise<void>}){
