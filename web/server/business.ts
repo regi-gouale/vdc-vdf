@@ -44,7 +44,7 @@ export async function handleBusiness(req:Request,parts:string[]){
     }
     const url=new URL(req.url);
     const session=await auth.api.getSession({headers:req.headers});
-    const current=session?await select<Member>(db,"SELECT id,name,director,deputy,pastoral,birth_day,birth_month,show_birthday FROM member WHERE email=?",
+    const current=session?await select<Member>(db,"SELECT id,name,director,deputy,pastoral,birth_day,birth_month,show_birthday FROM member WHERE email=? AND removed_at IS NULL",
       session.user.email.toLowerCase()):null;
     if(parts[0]==="inscriptions"&&parts.length===2){
       const kind=kindSchema.parse(parts[1]);

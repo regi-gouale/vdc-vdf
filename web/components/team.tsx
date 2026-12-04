@@ -66,9 +66,12 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
   const [panel,setPanel]=useQueryState("ouvrir",parseAsStringEnum<Panel>(["anniversaire","organigramme","photo","inviter",...administrationPanels]));
   const [view,setView]=useQueryState("vue",parseAsStringEnum([...teamViews]).withDefault("membres"));
   const [selectedMember,setSelectedMember]=useState<number>();
+  const [confirmRemoval,setConfirmRemoval]=useState(false);
   const memberTrigger=useRef<HTMLButtonElement>(null);
+  const inviteTrigger=useRef<HTMLButtonElement>(null);
   const closeMember=()=>{
     setSelectedMember(undefined);
+    setConfirmRemoval(false);
     requestAnimationFrame(()=>memberTrigger.current?.focus());
   };
   const selectedPerson=data.people.find(person=>person.id===selectedMember);
@@ -86,7 +89,7 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
   return <div data-page="team" className="grid w-full min-w-0 gap-6 sm:gap-8">
     <header className="page-heading">
       <h1>Équipe</h1>
-      {!!member.director&&<Button className="min-h-11" onClick={()=>set("inviter")}><IconUserPlus aria-hidden/> Inviter un membre</Button>}
+      {!!member.director&&<Button ref={inviteTrigger} className="min-h-11" onClick={()=>set("inviter")}><IconUserPlus aria-hidden/> Inviter un membre</Button>}
     </header>
     <div role="status" className={message?"notice":"sr-only"}>{message}</div>
     <div className="grid min-w-0 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(14rem,17rem)]">
@@ -102,6 +105,7 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
           </div>
           <TeamRoster people={people} choose={(id,button)=>{
             memberTrigger.current=button;
+            setConfirmRemoval(false);
             setMessage("");
             setSelectedMember(id);
           }}/>
@@ -118,9 +122,26 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
         <Button variant="ghost" className="min-h-11 w-fit px-2" onClick={()=>set("anniversaire")}><IconCake aria-hidden/> Modifier mon anniversaire</Button>
       </aside>
     </div>
-    {selectedPerson&&<EditorDialog title={selectedPerson.name} description="Fiche membre" close={closeMember}>
-      <MemberDetails person={selectedPerson} assignments={data.assignments} canManage={data.manage}
-        saved={async()=>{await finish("Affectations enregistrées.");closeMember();}}/>
+    {selectedPerson&&<EditorDialog title={confirmRemoval?`Retirer ${selectedPerson.name} de l’équipe`:selectedPerson.name}
+      description={confirmRemoval?"Son accès sera coupé et ses sessions seront fermées.":"Fiche membre"} close={closeMember}>
+      {confirmRemoval?<DataForm label="Confirmer le retrait" pendingLabel="Retrait…" submitVariant="destructive"
+        secondaryAction={<Button autoFocus type="button" variant="outline" onClick={()=>setConfirmRemoval(false)}>Annuler</Button>}
+        onSubmit={async()=>{
+          await api("/equipe/retirer",{target:selectedPerson.id});
+          await finish("Membre retiré de l’équipe.");
+          setSelectedMember(undefined);
+          setConfirmRemoval(false);
+          requestAnimationFrame(()=>inviteTrigger.current?.focus());
+        }}>
+        <p>Les dossiers et formulaires confiés à ce membre seront repris par le responsable. L’historique des dossiers sera conservé.</p>
+      </DataForm>:<div className="grid gap-5">
+        <MemberDetails person={selectedPerson} assignments={data.assignments} canManage={data.manage}
+          saved={async()=>{await finish("Affectations enregistrées.");closeMember();}}/>
+        {!!member.director&&!selectedPerson.director&&<div className="border-t pt-4">
+          <Button type="button" variant="outline" className="min-h-11 text-destructive hover:text-destructive"
+            onClick={()=>setConfirmRemoval(true)}>Retirer de l’équipe</Button>
+        </div>}
+      </div>}
     </EditorDialog>}
     {panel&&visible&&<EditorDialog title={heading} description={panel==="photo"||panel==="anniversaire"?member.name:"Équipe"} close={()=>void setPanel(null)}>
       {panel==="photo"&&profile&&<ProfilePhotoEditor person={profile} saved={finish}/>}

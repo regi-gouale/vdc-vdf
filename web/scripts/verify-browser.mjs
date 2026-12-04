@@ -1009,6 +1009,18 @@ export async function verifyBrowser(base,password,readInvitation) {
     await invitedPage.waitForURL(base+"/");
     const invitedSession=await (await invitedPage.request.get(base+"/api/auth/get-session")).json();
     assert.equal(invitedSession.user.email,invitedAddress);
+    await admin.getByRole("tab",{name:"Membres",exact:true}).click();
+    const invitedRosterRow=administratorRoster.getByRole("button",{name:"invite-navigateur",exact:true});
+    await invitedRosterRow.click();
+    const invitedProfile=admin.getByRole("dialog",{name:"invite-navigateur",exact:true});
+    await invitedProfile.getByRole("button",{name:"Retirer de l’équipe",exact:true}).click();
+    const removalDialog=admin.getByRole("dialog",{name:"Retirer invite-navigateur de l’équipe"});
+    await removalDialog.getByRole("button",{name:"Annuler",exact:true}).click();
+    await invitedProfile.getByRole("button",{name:"Retirer de l’équipe",exact:true}).click();
+    await removalDialog.getByRole("button",{name:"Confirmer le retrait",exact:true}).click();
+    await admin.getByText("Membre retiré de l’équipe.",{exact:true}).waitFor();
+    await invitedRosterRow.waitFor({state:"detached"});
+    assert.equal((await invitedPage.request.get(base+"/api/vdc/espace")).status(),401);
     await invitedPage.close();
     console.log(`Navigateur : navigation, droits, inscriptions, cérémonies, notes, pointage, impression, comptes et habilitations. Aucun écart axe sur ${auditedViews} vues.`);
   } catch(error) {

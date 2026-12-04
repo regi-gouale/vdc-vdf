@@ -1,6 +1,6 @@
 "use client";
 
-import {useEffect,useRef,useState,type FormEvent,type ReactNode,type ReactElement,cloneElement,useId} from "react";
+import {useEffect,useRef,useState,type FormEvent,type ComponentProps,type ReactNode,type ReactElement,cloneElement,useId} from "react";
 import Link from "next/link";
 import {IconArrowLeft,IconChevronDown,IconTrash} from "@tabler/icons-react";
 import {api} from "@/lib/api";
@@ -26,11 +26,11 @@ export function submitData(event:FormEvent<HTMLFormElement>,action:(data:FormDat
   event.preventDefault(); action(new FormData(event.currentTarget));
 }
 export const text=(data:FormData,key:string)=>String(data.get(key)??"");
-export function DataForm({children,onSubmit,label="Enregistrer",submitName,pendingLabel="Enregistrement…",secondaryAction}:{
-  children:ReactNode;onSubmit:(data:FormData)=>Promise<void>;label?:string;submitName?:string;pendingLabel?:string;secondaryAction?:ReactNode;
+export function DataForm({children,onSubmit,label="Enregistrer",submitName,pendingLabel="Enregistrement…",secondaryAction,submitVariant}:{
+  children:ReactNode;onSubmit:(data:FormData)=>Promise<void>;label?:string;submitName?:string;pendingLabel?:string;secondaryAction?:ReactNode;submitVariant?:ComponentProps<typeof Button>["variant"];
 }){
   const [error,setError]=useState(""),[pending,setPending]=useState(false);
-  const submit=<Button type="submit" className={secondaryAction?undefined:"submit-action"} disabled={pending}
+  const submit=<Button type="submit" variant={submitVariant} className={secondaryAction?undefined:"submit-action"} disabled={pending}
     aria-label={pending?undefined:submitName}>{pending?pendingLabel:label}</Button>;
   return <form className="stack" aria-busy={pending} onSubmit={event=>submitData(event,async form=>{
     if(pending)return;

@@ -10,7 +10,7 @@ import {today as parisToday} from "../lib/dates.ts";
 import {insert} from "./database.mjs";
 
 const dir=mkdtempSync(join(tmpdir(),"vdc-next-"));
-const port=4188;
+const port=Number(process.env.VDC_TEST_PORT??4188);
 const base=`http://127.0.0.1:${port}`;
 const password="Vdc-test-next-"+randomUUID();
 const passHash=await hashPassword(password);
@@ -410,6 +410,34 @@ try{
       console.log(`Charge locale : ${clients} clients, ${durations.length} requêtes, p95 ${Math.round(durations[Math.ceil(durations.length*0.95)-1])} ms.`);
     }
   }
+  const removeMemberPath="/api/vdc/equipe/retirer";
+  const removedId=invitedSpace.member.id;
+  assert.equal((await call(removeMemberPath,{target:removedId})).status,401);
+  assert.equal((await call(removeMemberPath,{target:removedId},ruth)).status,403);
+  assert.equal((await call(removeMemberPath,{target:1},leslie)).status,403);
+  const stateBeforeRemoval=(await (await call("/api/vdc/espace",undefined,leslie)).json()).team;
+  const previousRegularisation=stateBeforeRemoval.config.regularisation_intake;
+  assert.equal((await call(reception,{kind:"regularisation",recipient:removedId,expectedRecipient:previousRegularisation},leslie)).status,200);
+  const transferredRegistration=await call("/api/vdc/inscription-interne/regularisation",{
+    answers:{first:"Transfert",last:"Recette",phone:"0000000000",campus:"Non",email:"transfert@example.test"},
+  },invitedCookies);
+  assert.equal(transferredRegistration.status,201);
+  const {id:transferredId}=await transferredRegistration.json();
+  assert.ok(transferredId);
+  assert.equal((await call(removeMemberPath,{target:removedId},leslie)).status,200);
+  assert.equal((await call(removeMemberPath,{target:removedId},leslie)).status,200);
+  assert.equal((await call("/api/vdc/espace",undefined,invitedCookies)).status,401);
+  assert.equal(await (await call("/api/auth/get-session",undefined,invitedCookies)).json(),null);
+  assert.equal((await call(loginPath,{email:invitedEmail,password})).status,401);
+  const stateAfterRemoval=(await (await call("/api/vdc/espace",undefined,leslie)).json()).team;
+  assert.ok(stateAfterRemoval.people.every(person=>person.id!==removedId));
+  assert.equal(stateAfterRemoval.config.regularisation_intake,1);
+  assert.equal(await publicIntake(regularisationForm),true);
+  const transferred=await (await call("/api/vdc/dossiers/"+transferredId,undefined,leslie)).json();
+  assert.equal(transferred.ref,1);
+  assert.ok(transferred.history.some(item=>item.label==="Inscription enregistrée"));
+  assert.equal(transferred.history.filter(item=>item.label==="Dossier repris par le responsable après retrait du référent").length,1);
+  assert.equal((await call(reception,{kind:"regularisation",recipient:removedId,expectedRecipient:1},leslie)).status,400);
   if(process.argv.includes("--restore")){
     const {verifyRestore}=await import("./verify-restore.mjs");
     verifyRestore(run,dir);
