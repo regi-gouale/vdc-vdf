@@ -1073,8 +1073,8 @@ export async function verifyBrowser(base,password,readInvitation) {
     await invitedPage.getByRole("menuitem",{name:"Équipe",exact:true}).click();
     await invitedPage.getByRole("tab",{name:"Membres",exact:true}).waitFor();
     await invitedRosterRow.click();
-    for(const label of ["Formulaires","Équipe"])await invitedProfile.getByLabel(label,{exact:true}).uncheck();
-    for(const label of ["Admin et Com","Vie du département"])await invitedProfile.getByLabel(label,{exact:true}).check();
+    for(const label of ["Formulaires","Équipe"])await invitedProfile.getByRole("checkbox",{name:label,exact:true}).uncheck();
+    for(const label of ["Admin et Com","Vie du département"])await invitedProfile.getByRole("checkbox",{name:label,exact:true}).check();
     await savePermissions();
     await invitedPage.getByText("Votre compte n’a pas accès à ce pôle.").waitFor();
     await navigation.getByRole("link",{name:"Admin et Com"}).click();
