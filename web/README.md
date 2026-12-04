@@ -4,7 +4,7 @@ Next.js App Router et TypeScript pour l’interface et les routes serveur. L’i
 
 ## Vérifier localement
 
-Depuis `web/`, avec Node 24 et npm.
+Depuis `web/`, avec Node 26 et npm.
 
 ```sh
 npm ci
@@ -38,7 +38,7 @@ Dans **Administration de l’équipe → Droits des collaborateurs**, le respons
 
 Vercel exécute Next.js, y compris Better Auth et les traitements métier. Le serveur interroge D1 avec un [jeton côté serveur](https://developers.cloudflare.com/api/resources/d1/subresources/database/methods/query/). Miniflare sert à la recette et à la démonstration locales. Wrangler sert à gérer le schéma et les données D1.
 
-1. Relier le dépôt au projet Vercel. Utiliser `web` comme répertoire racine, Node 24 et `production` comme branche de production. Exposer les variables système pour `VERCEL_GIT_COMMIT_SHA`. Créer un [Deploy Hook](https://vercel.com/docs/deploy-hooks) sur cette branche et réserver l’avancement de la branche au workflow.
+1. Relier le dépôt au projet Vercel. Utiliser `web` comme répertoire racine, Node 26 et `production` comme branche de production. Exposer les variables système pour `VERCEL_GIT_COMMIT_SHA`. Créer un [Deploy Hook](https://vercel.com/docs/deploy-hooks) sur cette branche et réserver l’avancement de la branche au workflow.
 2. Dans Vercel Production, définir `BETTER_AUTH_URL` sur l’origine HTTPS canonique sans barre oblique finale, `CLOUDFLARE_ACCOUNT_ID` et `VDC_D1_ID` sur les identifiants Cloudflare. Enregistrer `BETTER_AUTH_SECRET` et `VDC_D1_API_TOKEN` en variables sensibles. Le jeton de l’application requiert le droit D1 Write. Conserver le même secret Better Auth d’une livraison à l’autre pour maintenir les sessions.
 3. Dans l’environnement GitHub `vdc-production`, définir les variables `CLOUDFLARE_ACCOUNT_ID`, `VDC_D1_DATABASE`, `VDC_D1_ID`, `VDC_APP_ORIGIN`, les secrets `CLOUDFLARE_API_TOKEN` pour la gestion de D1 et `VERCEL_PRODUCTION_HOOK` pour le déploiement Vercel.
 4. Lancer **VDC VDF · Vérifier et livrer** manuellement depuis `main`. GitHub vérifie la branche et le SHA, enregistre un [point de restauration D1](https://developers.cloudflare.com/d1/reference/time-travel/), applique les migrations, puis avance `production`. Le contrôle vérifie le SHA via `/api/health` et `/release.json`, ainsi que la connexion à D1.

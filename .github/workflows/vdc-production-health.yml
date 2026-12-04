@@ -21,7 +21,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: "24"
+          node-version: "26"
       - run: node web/scripts/release.mjs monitor
         env:
           VDC_APP_ORIGIN: ${{ vars.VDC_APP_ORIGIN }}

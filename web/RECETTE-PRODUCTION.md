@@ -1,6 +1,6 @@
 # Recette de mise en production VDC / VDF
 
-Recette de l’application Next.js avec Node 24, d’après les contrôles de Bancabilité Ivoire.
+Recette de l’application Next.js avec Node 26, d’après les contrôles de Bancabilité Ivoire.
 
 | Contrôle | Résultat |
 | --- | --- |
