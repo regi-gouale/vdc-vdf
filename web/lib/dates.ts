@@ -11,7 +11,9 @@ export function today(now=Date.now()){
   return format(now,dayPattern,{in:paris});
 }
 
-export function dateFr(value:string|null|undefined,pattern="d MMMM yyyy"){
+export const fullDatePattern="EEEE d MMMM yyyy";
+
+export function dateFr(value:string|null|undefined,pattern=fullDatePattern){
   const date=value?parseISO(value,{in:utc}):null;
   return date&&isValid(date)?format(date,pattern,{locale:fr}):"À confirmer";
 }
@@ -21,7 +23,7 @@ export function parseTimestamp(value:string){
   return isValid(date)?date:null;
 }
 
-export function dateTimeFr(date:Date|null,pattern="PPp"){
+export function dateTimeFr(date:Date|null,pattern=fullDatePattern+" 'à' HH:mm"){
   return date?format(date,pattern,{in:paris,locale:fr}):"À confirmer";
 }
 

@@ -1,3 +1,4 @@
+import {organisationSchema} from "../lib/marriage-organisation.ts";
 import {after} from "next/server";
 import {dispatchRegistrationMail} from "./registration-mail.ts";
 import {mailConfiguration} from "./usesend.ts";
@@ -23,13 +24,16 @@ function addNote(db:Database,id:string,revision:number,body:string){
     crypto.randomUUID(),id,body,id,revision);
 }
 
+const marriageCheckField=`(SELECT json_group_array(json_object('status',mc.status,'item',mc.item))
+    FROM marriage_check mc WHERE mc.dossier_id=d.id) marriage_checks`;
+
 export async function listCases(db:Database, member:Member) {
-  return all<DossierRow>(db,`SELECT d.id,d.kind,d.title,d.ref,d.stage,d.revision,d.action,d.due,d.birth,d.event_id,d.blessing_day,
+  return all<DossierRow>(db,`SELECT d.formation,d.decision,${marriageCheckField},d.marriage_previous,d.marriage_status,d.id,d.kind,d.title,d.ref,d.stage,d.revision,d.action,d.due,d.birth,d.event_id,d.blessing_day,
     d.participation,d.photo,d.certificate,d.presence,${eventFields} FROM ${join}
     WHERE ${readAccess} ORDER BY d.due IS NULL,d.due,d.created_at DESC`,member.director,member.id,member.id);
 }
 async function find(db:Database,member:Member,id:string) {
-  const d=await select<StoredCase>(db,`SELECT d.*,${eventFields},${assignedAccess} assigned FROM ${join} WHERE d.id=? AND ${readAccess}`,
+  const d=await select<StoredCase>(db,`SELECT d.*,${marriageCheckField},${eventFields},${assignedAccess} assigned FROM ${join} WHERE d.id=? AND ${readAccess}`,
     member.id,member.id,id,member.director,member.id,member.id);
   if(!d) throw missing();
   return d;
@@ -41,15 +45,16 @@ async function checks(db:Database,id:string){
 export async function caseDetail(db:Database,member:Member,id:string):Promise<CaseDetail>{
   const {answers,note,assigned,...d}=await find(db,member,id);
   const editable=canEditCase(member,d.ref);
-  const [followers,checked,history,speakers,savedNotes]=await Promise.all([
+  const [followers,checked,history,speakers,savedNotes,flow]=await Promise.all([
     all<Person>(db,`SELECT m.${personFields.replaceAll(",",",m.")} FROM follower f JOIN member m ON m.id=f.member_id WHERE f.dossier_id=? ORDER BY m.name`,id),
     checks(db,id),
     all<CaseDetail["history"][number]>(db,"SELECT a.label,a.created_at,m.name FROM activity a LEFT JOIN member m ON m.id=a.actor WHERE a.dossier_id=? ORDER BY a.id DESC",id),
     select<CaseDetail["speakers"]>(db,"SELECT moderator,preacher FROM ceremony_team WHERE dossier_id=?",id),
     editable?all<InterviewNote>(db,"SELECT id,body,created_at,updated_at FROM dossier_note WHERE dossier_id=? ORDER BY created_at,rowid",id):[],
+    d.kind==="enfants"?null:select<{nodes:string}>(db,"SELECT nodes FROM marriage_flow WHERE kind=?",d.kind),
   ]);
   const notes=note.trim()?[{id:"legacy",body:note,created_at:null,updated_at:null},...savedNotes]:savedNotes;
-  return {...d,answers:JSON.parse(answers),...(editable?{note,notes}:{}),editable,canCheckDay:editable||!!assigned,
+  return {...d,marriage_flow:flow?JSON.parse(flow.nodes):undefined,answers:JSON.parse(answers),...(editable?{note,notes}:{}),editable,canCheckDay:editable||!!assigned,
     pastoral:editable&&!!member.pastoral,followers,checked,history,speakers};
 }
 export async function intake(db:Database,kind:unknown){
@@ -57,21 +62,24 @@ export async function intake(db:Database,kind:unknown){
   const config=await settings(db);
   const ceremonies=selected==="enfants"?await all<Ceremony>(db,"SELECT id,day,place FROM ceremony WHERE open=1 AND day>=? ORDER BY day",today()):[];
   const recipient=config?.[intakeField[selected]];
-  return {active:acceptsApplications(selected,recipient,ceremonies.length>0),ceremonies,recipient};
+  const formations=selected==="enfants"?[]:(await all<{name:string}>(db,"SELECT name FROM marriage_training WHERE opens<=? AND audience IN (?,'both') ORDER BY name",today(),selected)).map(row=>row.name);
+  return {formations,active:(selected==="enfants"||formations.length>0)&&acceptsApplications(selected,recipient,ceremonies.length>0),ceremonies,recipient};
 }
 export async function apply(db:Database, kind:unknown, values:Record<string,unknown>, origin:string, member?:Member) {
   const selected=kindSchema.parse(kind);
-  const {active,ceremonies,recipient}=await intake(db,kind);
+  const {active,ceremonies,recipient,formations}=await intake(db,kind);
   if(!active||!recipient) throw conflict("Les inscriptions à ce parcours sont fermées.");
   if (values.website) return {};
+  const formation=selected==="enfants"?null:z.string().min(1).max(80).parse(values.formation);
+  if(formation&&!formations.includes(formation))throw conflict("Les inscriptions à cette formation ne sont pas ouvertes pour ce parcours.");
   const answers=readAnswers(selected,values.answers,true);
   const result:ReturnType<typeof execute>[]=[];
   let first:string|undefined;
   const create=(title:string,action:string,event:string|null,family:string|null,birth:string|null,known:string)=>{
     const id=crypto.randomUUID();
     first??=id;
-    result.push(execute(db,`INSERT INTO dossier(id,kind,title,ref,answers,action,event_id,family_id,birth,known)
-      VALUES(?,?,?,?,?,?,?,?,?,?)`,id,selected,title,recipient,JSON.stringify(answers),action,event,family,birth,known),
+    result.push(execute(db,`INSERT INTO dossier(id,kind,title,ref,answers,action,event_id,family_id,birth,known,formation)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?)`,id,selected,title,recipient,JSON.stringify(answers),action,event,family,birth,known,formation),
       log(db,id,member?.id??null,"Inscription enregistrée"));
   };
   if(selected==="enfants"){
@@ -122,6 +130,11 @@ export async function updateCase(db:Database,member:Member,id:string,op:string,i
   const update=(label:string,values:Record<string,string|number|null>,before?:D1PreparedStatement[])=>change(db,d,member.id,label,values,before);
   const couple=d.kind!=="enfants";
   switch(op){
+    case "organisation":{
+      if(!couple)throw missing();
+      const patch=organisationSchema.parse(input.values);
+      return update("Carnet de suivi du couple mis à jour",{marriage_organisation:JSON.stringify({...JSON.parse(d.marriage_organisation??"{}"),...patch})});
+    }
     case "suivi":{
       if(!couple||d.stage===6) throw conflict("Ce dossier ne permet plus cette modification.");
       const form=z.object({title:required(320),coach:clean(180),action:required(180),due:optionalDay}).parse(input);
@@ -158,6 +171,8 @@ export async function updateCase(db:Database,member:Member,id:string,op:string,i
     }
     case "avancer":{
       if(d.kind!=="enfants"&&d.stage<4){
+        const managed=await select(db,"SELECT 1 FROM marriage_flow f,json_each(f.nodes) n WHERE kind=? AND n.value->>'$.id'='etape-4'",d.kind);
+        if(managed)throw conflict("Validez les sous-étapes depuis le suivi Mariage.");
         const stage=d.stage+1;
         return update("Étape ouverte · "+stages[d.kind][stage],{stage,action:stages[d.kind][stage],due:null});
       }

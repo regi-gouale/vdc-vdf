@@ -1,3 +1,4 @@
+import type {Flow} from "./marriage-flow";
 import type {Kind} from "./domain";
 
 export interface Member {
@@ -15,11 +16,13 @@ export interface InterviewNote {
   id:string; body:string; created_at:string|null; updated_at:string|null;
 }
 export interface DossierRow {
+  formation?:string|null; decision?:string; marriage_checks?:string; marriage_status?:string; marriage_previous?:string|null;
   id:string; kind:Kind; title:string; ref:number; ref_name:string; stage:number; revision:number;
   action:string; due:string|null; birth:string|null; event_id:string|null; event_day:string|null;
   blessing_day:string|null; participation:string; photo:string; certificate:string; presence:string;
 }
 export interface CaseDetail extends DossierRow {
+  marriage_organisation?:string; marriage_flow?:Flow;
   coach:string; answers:Record<string,string>; note?:string; decision:string; decision_date:string|null;
   notes?:InterviewNote[];
   blessing_time:string|null; blessing_place:string|null; date_confirmed_on:string|null; event_place:string|null;

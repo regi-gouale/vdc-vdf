@@ -2,7 +2,7 @@
 
 import {useEffect,useId,useRef,useState,type ReactNode} from "react";
 import Link from "next/link";
-import {IconArrowRight,IconCheck,IconCopy} from "@tabler/icons-react";
+import {IconArrowRight,IconCopy} from "@tabler/icons-react";
 import {api} from "@/lib/api";
 import {kinds,programs,type Kind} from "@/lib/domain";
 import {intakeField} from "@/lib/intake";
@@ -12,6 +12,7 @@ import {teamAccountLabel} from "./account-settings";
 import {EditorDialog} from "./editor-dialog";
 import {DataForm,Field,FormSelect} from "./forms";
 import {Badge} from "./ui/badge";
+import {notifySuccess} from "./ui/toast";
 import {Button,buttonVariants} from "./ui/button";
 import {Card} from "./ui/card";
 import {Input} from "./ui/input";
@@ -57,19 +58,19 @@ function IntakeCard({kind,team,refresh}:{kind:Kind;team:TeamData;refresh:()=>Pro
   const titleId=useId();
   const trigger=useRef<HTMLButtonElement>(null);
   const [editor,setEditor]=useState(false);
-  const [notice,setNotice]=useState("");
   const active=team.intake[kind];
   const recipient=team.config?.[intakeField[kind]]??null;
   const person=team.people.find(person=>person.id===recipient);
   const needsCeremony=kind==="enfants"&&!team.hasPublicCeremony;
-  const manageLabel=active?"Gérer les inscriptions":"Ouvrir les inscriptions";
+  const configured=kind==="enfants"?active:!!recipient;
+  const manageLabel=configured?"Gérer les inscriptions":"Ouvrir les inscriptions";
   const close=()=>{
     setEditor(false);
     requestAnimationFrame(()=>trigger.current?.focus());
   };
   const saved=async(message:string)=>{
     await refresh().catch(()=>{message+=" Actualisez la page pour voir le nouvel état.";});
-    setNotice(message);
+    notifySuccess(message);
     close();
   };
 
@@ -78,10 +79,7 @@ function IntakeCard({kind,team,refresh}:{kind:Kind;team:TeamData;refresh:()=>Pro
       Cérémonies
     </Link>:
     <Button ref={trigger} type="button" variant={active?"secondary":"default"} className="min-h-11 md:min-h-9"
-      aria-label={`${manageLabel} · ${programs[kind]}`} onClick={()=>{
-        setNotice("");
-        setEditor(true);
-      }}>{active?"Gérer":"Ouvrir"}</Button>);
+      aria-label={`${manageLabel} · ${programs[kind]}`} onClick={()=>setEditor(true)}>{configured?"Gérer":"Ouvrir"}</Button>);
 
   return <Card role="region" aria-labelledby={titleId} className="min-w-0 gap-3 p-4 sm:p-5">
     <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1.5">
@@ -94,13 +92,13 @@ function IntakeCard({kind,team,refresh}:{kind:Kind;team:TeamData;refresh:()=>Pro
     {team.config&&<div className="grid min-w-0 gap-1 text-sm">
       {person?<p className="wrap-anywhere"><span className="text-muted-foreground">Référent</span> · {person.name}</p>:
         <p className="text-muted-foreground">Référent à choisir</p>}
+      {kind!=="enfants"&&configured&&!active&&<p className="footnote">Programmez l’ouverture d’une formation dans Mariage.</p>}
       {needsCeremony&&<p className="text-muted-foreground">Aucune cérémonie à venir ouverte aux inscriptions.</p>}
     </div>}
     <div className="mt-auto grid w-full min-w-0 gap-2">
       <PublicFormActions kind={kind} active={active} managementButton={managementButton}/>
-      <p role="status" className={notice?"footnote":"sr-only"}>{notice}</p>
     </div>
-    {team.config&&editor&&<IntakeDialog kind={kind} active={active} recipient={recipient} people={team.people}
+    {team.config&&editor&&<IntakeDialog kind={kind} active={configured} recipient={recipient} people={team.people}
       close={close} saved={saved}/>}
   </Card>;
 }
@@ -136,7 +134,6 @@ function IntakeDialog({kind,active,recipient,people,close,saved}:{
 }
 
 function PublicFormActions({kind,active,managementButton}:{kind:Kind;active:boolean;managementButton:ReactNode}){
-  const [copyMessage,setCopyMessage]=useState("");
   const [manualUrl,setManualUrl]=useState("");
   const fallback=useRef<HTMLInputElement>(null);
   const path=publicPath(kind);
@@ -150,31 +147,29 @@ function PublicFormActions({kind,active,managementButton}:{kind:Kind;active:bool
 
   async function copy(){
     const url=new URL(path,window.location.origin).href;
-    setCopyMessage("");
     setManualUrl("");
     try{
       await navigator.clipboard.writeText(url);
       const local=["localhost","127.0.0.1","[::1]"].includes(window.location.hostname);
-      setCopyMessage(!active?"Lien copié. Les inscriptions sont fermées.":local?
+      notifySuccess(!active?"Lien copié. Les inscriptions sont fermées.":local?
         "Lien local copié. Il fonctionne sur cet ordinateur.":"Lien copié. Collez-le dans WhatsApp.");
     }catch{
       setManualUrl(url);
     }
   }
 
-  const Icon=copyMessage?IconCheck:IconCopy;
   return <div className="grid w-full min-w-0 gap-2">
     <div className="actions sm:gap-2">
       {managementButton}
       <Button type="button" variant="outline" className="min-h-11 md:min-h-9" aria-label={`Copier le lien public · ${program}`} onClick={()=>void copy()}>
-        <Icon aria-hidden/> Copier
+        <IconCopy aria-hidden/> Copier
       </Button>
       <Link href={path} className="back min-h-11 md:min-h-9" aria-label={`Aperçu du formulaire · ${program}`}>
         Aperçu
       </Link>
     </div>
-    <p role="status" className={copyMessage||manualUrl?"footnote":"sr-only"}>
-      {copyMessage||(manualUrl?"Copie automatique indisponible. Copiez le lien ci-dessous.":"")}
+    <p role="status" className={manualUrl?"footnote":"sr-only"}>
+      {manualUrl&&"Copie automatique indisponible. Copiez le lien ci-dessous."}
     </p>
     {manualUrl&&<Field label="Lien public"><Input ref={fallback} value={manualUrl} readOnly onFocus={event=>event.currentTarget.select()}/></Field>}
   </div>;

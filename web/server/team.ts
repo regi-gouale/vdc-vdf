@@ -13,16 +13,17 @@ async function birthdayList(db:Database,day:string) {
 }
 export async function team(db:Database,m:Member) {
   const currentDay=today();
-  const [config,people,assignments,birthdays,ceremonies]=await Promise.all([
+  const [config,people,assignments,birthdays,ceremonies,openTrainings]=await Promise.all([
     settings(db),all<TeamPerson>(db,`SELECT m.id,m.name,m.director,m.deputy,m.pastoral,p.version AS photo_version${m.director?",m.email":""}
       FROM member m LEFT JOIN member_photo p ON p.member_id=m.id ORDER BY m.name`),
     all<{member_id:number;name:string;pole:string;role:string}>(db,"SELECT a.*,m.name FROM assignment a JOIN member m ON m.id=a.member_id ORDER BY m.name"),
     birthdayList(db,currentDay),all<Ceremony>(db,"SELECT id,day,place,open FROM ceremony ORDER BY (day<?),day",currentDay),
+    all<{audience:string}>(db,"SELECT DISTINCT audience FROM marriage_training WHERE opens<=?",currentDay),
   ]);
   const hasPublicCeremony=ceremonies.some(event=>event.open&&event.day>=currentDay);
   const intake={
-    fiances:acceptsApplications("fiances",config?.fiances_intake,hasPublicCeremony),
-    regularisation:acceptsApplications("regularisation",config?.regularisation_intake,hasPublicCeremony),
+    fiances:openTrainings.some(t=>t.audience==="both"||t.audience==="fiances")&&acceptsApplications("fiances",config?.fiances_intake,hasPublicCeremony),
+    regularisation:openTrainings.some(t=>t.audience==="both"||t.audience==="regularisation")&&acceptsApplications("regularisation",config?.regularisation_intake,hasPublicCeremony),
     enfants:acceptsApplications("enfants",config?.child_intake,hasPublicCeremony),
   };
   return {people,assignments,birthdays,ceremonies,intake,hasPublicCeremony,

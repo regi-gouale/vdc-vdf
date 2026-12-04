@@ -1,8 +1,11 @@
+import {marriageSession} from "./marriage-session.ts";
+import {marriageFlow} from "./marriage-flow.ts";
 import {ZodError} from "zod";
 import type {Member} from "../lib/types.ts";
 import {kindSchema} from "../lib/domain.ts";
 import {apply,caseDetail,intake,listCases,updateCase} from "./cases.ts";
-import {HttpError,forbidden,jsonBody,missing,select} from "./lib.ts";
+import {memberSections,caseSection, type Section} from "../lib/workspace-access.ts";
+import {all,HttpError,forbidden,jsonBody,missing,select} from "./lib.ts";
 import {readProfilePhoto,updateProfilePhoto} from "./profile-photo.ts";
 import {createCouple,directoryList,editCouple,importCouples} from "./couple-directory.ts";
 import {team,teamUpdate} from "./team.ts";
@@ -50,11 +53,26 @@ export async function handleBusiness(req:Request,parts:string[]){
       const kind=kindSchema.parse(parts[1]);
       if(post) await publicLimit(req,db,secret);
       if(post) {await apply(db,kind,await jsonBody(req),origin);return respond({ok:true},201);}
-      const {active,ceremonies}=await intake(db,kind);
-      return respond({active,ceremonies});
+      const {active,ceremonies,formations}=await intake(db,kind);
+      const linked=kind!=="enfants"&&url.searchParams.get("formation");
+      if(linked)return respond({active:active&&formations.includes(linked),formations:formations.filter(name=>name===linked),ceremonies});
+      return respond({active,ceremonies,formations});
     }
     if(!current||!session) throw new HttpError(401,"Connectez-vous pour accéder à l’espace équipe.");
+    const assignments=await all<{pole:string}>(db,"SELECT pole FROM assignment WHERE member_id=?",current.id);
+    const access=memberSections(current.director,assignments.map(row=>row.pole));
+    function requireSection(section:Section){if(!access.includes(section))throw forbidden();}
+    if(parts[0]==="mariage"){requireSection("couples");if(parts[1]==="session")return respond(await marriageSession(db,current.id,url.searchParams,post?await jsonBody(req):null));return respond(await marriageFlow(db,current,parts,post?await jsonBody(req):null));}
+    if(parts[0]==="inscription-interne")requireSection(caseSection(parts[1]));
+    if(parts[0]==="dossiers"){
+      const dossier=await select<{kind:string}>(db,"SELECT kind FROM dossier WHERE id=?",parts[1]);
+      if(!dossier)throw missing();
+      requireSection(caseSection(dossier.kind));
+    }
+    if(parts[0]==="equipe"&&parts[1]==="organigramme")requireSection("equipe");
+    if(parts[0]==="equipe"&&parts[1]==="ceremonie")requireSection("enfants");
     if(parts[0]==="repertoire-couples"){
+      requireSection("repertoire-couples");
       if(parts.length===1&&!post)return respond(await directoryList(db,url.searchParams));
       if(parts.length===1){await createCouple(db,await jsonBody(req));return respond({ok:true},201);}
       if(parts.length===2&&parts[1]==="import"&&post)return respond(await importCouples(db,await jsonBody(req,2_000_000)));
@@ -63,7 +81,15 @@ export async function handleBusiness(req:Request,parts:string[]){
       }
       throw missing();
     }
-    if(parts[0]==="espace"&&parts.length===1&&!post) return respond({member:current,cases:await listCases(db,current),team:await team(db,current)});
+    if(parts[0]==="espace"&&parts.length===1&&!post) {
+      const [rows,data,families]=await Promise.all([listCases(db,current),team(db,current),
+        current.director?select<{total:number}>(db,"SELECT count(*) AS total FROM couple_directory"):null]);
+      const needsRoster=access.some(key=>["couples","enfants","equipe"].includes(key));
+      return respond({member:current,access,families:families?.total,cases:rows.filter(row=>access.includes(caseSection(row.kind))),
+        team:{...data,people:needsRoster?data.people:data.people.filter(person=>person.id===current.id),
+          assignments:access.includes("equipe")?data.assignments:[],birthdays:access.includes("equipe")?data.birthdays:[],
+          ceremonies:access.includes("enfants")?data.ceremonies:[]}});
+    }
     if(parts[0]==="equipe"&&parts[1]==="photo"){
       if(parts.length===2&&post){
         await updateProfilePhoto(db,current.id,await jsonBody(req));

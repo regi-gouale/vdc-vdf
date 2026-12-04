@@ -19,7 +19,7 @@ test("l’âge est vérifié dès le deuxième anniversaire",()=>{
   assert.equal(ageAt("2024-02-29","2026-02-28").months,24);
 });
 test("les dates civiles et les horodatages sont affichés en français",()=>{
-  assert.equal(dateFr("2026-12-01"),"1 décembre 2026");
+  assert.equal(dateFr("2026-12-01"),"mardi 1 décembre 2026");
   assert.equal(dateFr("2026-12-01","d MMMM"),"1 décembre");
   assert.equal(dateFr(null),"À confirmer");
   assert.equal(today(Date.parse("2026-11-28T23:30:00Z")),"2026-11-29");

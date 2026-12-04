@@ -4,21 +4,24 @@ import Link from "next/link";
 import {Tabs, TabsList, TabsTrigger, TabsContent} from "./ui/tabs";
 import {Badge} from "./ui/badge";
 import {parseAsStringEnum,useQueryState} from "nuqs";
-import {IconArrowLeft,IconCheck} from "@tabler/icons-react";
+import {IconArrowLeft,IconArrowRight,IconCircleDot,IconCheck} from "@tabler/icons-react";
 import {api,ApiError} from "@/lib/api";
 import {cn} from "@/lib/utils";
 import {ageAt,childOptions,childProgress,dateFr,decisions,fieldsFor,stages,tasks,timeFr,today} from "@/lib/domain";
-import {dateTimeFr,parseTimestamp} from "@/lib/dates";
+import {fullDatePattern,dateTimeFr,parseTimestamp} from "@/lib/dates";
 import type {CaseDetail,Person} from "@/lib/types";
 import {AnswerFields,answersFrom,casePath,DataForm,ErrorNotice,Field,fieldPath,FormSelect,knownFamilyOptions,text} from "./forms";
 import {RadioGroup, RadioGroupItem} from "./ui/radio-group";
 import {Checkbox} from "./ui/checkbox";
+import {notifySuccess} from "./ui/toast";
 import {Button,buttonVariants} from "./ui/button";
 import {Input} from "./ui/input";
 import {Textarea} from "./ui/textarea";
 import {Card} from "./ui/card";
 import {EditorDialog} from "./editor-dialog";
 import {DateField} from "./date-field";
+import {marriageItems} from "@/lib/marriage-flow";
+import {MarriageOrganisation} from "./marriage-organisation";
 import {InterviewNotes} from "./interview-notes";
 type Panel="suivi"|"decision"|"date"|"note"|"equipe"|"contact"|"intervenants";
 type TaskSection=keyof typeof tasks;
@@ -27,7 +30,7 @@ const periods=["avant","pendant","apres"] as const;
 
 export function CaseScreen({people,field}:{people:Person[];field:boolean}){
   const [id]=useQueryState("id");
-  const [item,setItem]=useState<CaseDetail>(),[error,setError]=useState(""),[notice,setNotice]=useState("");
+  const [item,setItem]=useState<CaseDetail>(),[error,setError]=useState("");
   const [readError,setReadError]=useState<{message:string;retryable:boolean}>();
   const [retry,setRetry]=useState(0);
   const [working,setWorking]=useState(false);
@@ -44,13 +47,17 @@ export function CaseScreen({people,field}:{people:Person[];field:boolean}){
   },[id,retry]);
   const mutate:Mutation=async(op,values={})=>{
     if(!id||!item)return;
-    await api(`/dossiers/${encodeURIComponent(id)}/${op}`,{...(values as object),revision:item.revision});
+    const endpoint=op==="parcours"?`/mariage/dossier/${encodeURIComponent(id)}`:`/dossiers/${encodeURIComponent(id)}/${op}`;
+    await api(endpoint,{...(values as object),revision:item.revision});
     setItem(await api<CaseDetail>(`/dossiers/${encodeURIComponent(id)}`));
   };
   const quick:Mutation=async(op,values)=>{
     if(working)return;
-    setWorking(true);setError("");setNotice("");
-    try{await mutate(op,values);setNotice(op==="check"?"":"Dossier mis à jour.");}
+    setWorking(true);setError("");
+    try{
+      await mutate(op,values);
+      if(op!=="check"&&op!=="parcours")notifySuccess("Dossier mis à jour.");
+    }
     catch(error){setError(error instanceof Error?error.message:"Action indisponible.");}
     finally{setWorking(false);}
   };
@@ -91,15 +98,17 @@ export function CaseScreen({people,field}:{people:Person[];field:boolean}){
   const allow=panel==="contact"||panel==="note"&&canReadNotes||item.editable&&(panel==="suivi"&&canEditTracking||panel==="equipe"||
     panel==="intervenants"&&!!item.blessing_day&&item.stage===5||
     item.pastoral&&(panel==="decision"&&item.stage===4||panel==="date"&&item.stage===5));
+  const actionBlock=!complete&&<div className={child?"banner next":"flex flex-wrap items-center justify-between gap-3 border-t pt-4"}><div className="grid gap-1"><small>Prochaine action</small><strong>{action}</strong>{item.due&&<span>Échéance le {dateFr(item.due)}</span>}</div>
+      {canRunAction&&<Button variant={child?"secondary":"default"} disabled={working} onClick={nextAction}>{actionLabel}</Button>}</div>;
   return <>
     <header className="grid gap-2">
-      <Link className="back" href={child?"/enfants/":"/couples/"}><IconArrowLeft className="size-4" aria-hidden/>{child?"Présentation":"Formations"}</Link>
+      <Link className="back" href={child?"/enfants/":"/couples/?couple="+encodeURIComponent(item.id)}><IconArrowLeft className="size-4" aria-hidden/>{child?"Présentation":"Mariage"}</Link>
       <div className="page-heading"><div className="grid gap-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2"><h1>{item.title}</h1>
           {child?age&&<Badge variant="secondary">{age.label} le jour J</Badge>:
             <Badge variant="secondary">{item.kind==="fiances"?"EP1MR":"EP1MT"}</Badge>}
         </div>
-        <div className="meta"><span>Référent <strong>{item.ref_name}</strong></span>{item.coach&&<span>Couple coach <strong>{item.coach}</strong></span>}
+        <div className="meta">{item.formation&&<span>Formation <strong>{item.formation}</strong></span>}<span>Référent <strong>{item.ref_name}</strong></span>{item.coach&&<span>Couple coach <strong>{item.coach}</strong></span>}
         {child&&<span>{dateFr(item.event_day)} · {item.event_place}</span>}</div></div>
         <div className="actions">
           {item.blessing_day&&<Link href={fieldPath(item.id)} className={cn(buttonVariants({variant:"outline"}),"min-h-11 md:min-h-8")}>Liste du jour J</Link>}
@@ -107,22 +116,22 @@ export function CaseScreen({people,field}:{people:Person[];field:boolean}){
         </div>
       </div>
     </header>
-    <ErrorNotice error={error}/>{notice&&<p className="notice" role="status">{notice}</p>}
+    <ErrorNotice error={error}/>
     {age?.check&&<p className="notice warning">À vérifier · L’enfant aura au moins deux ans le jour de la cérémonie.</p>}
     {item.blessing_day&&<div className="banner confirmed"><div><small>Date confirmée par les pasteurs</small><strong>{dateFr(item.blessing_day)} · {timeFr(item.blessing_time)}</strong><span>{item.blessing_place} · Consignée le {dateFr(item.date_confirmed_on)}</span></div><IconCheck className="seal" aria-hidden/></div>}
-    {!complete&&<div className="banner next"><div><small>Prochaine action</small><strong>{action}</strong>{item.due&&<span>Échéance le {dateFr(item.due)}</span>}</div>
-      {canRunAction&&<Button variant="secondary" disabled={working} onClick={nextAction}>{actionLabel}</Button>}</div>}
+    {(child||item.blessing_day)&&actionBlock}
     {complete&&<p className="notice">{child?"Présentation terminée":"Dossier clôturé"}</p>}
     {child?<ChildTimeline item={item}/>:item.blessing_day?
       <><div className="split-grid scroll-mt-4" id="preparation" tabIndex={-1}><Card className="panel"><h2>À préparer avant le jour J</h2>
         <Checklist item={item} section="prep" run={quick} openSpeakers={()=>open("intervenants")}/>
       </Card><Card className="panel"><h2>Repères du jour J</h2><p className="footnote">L’équipe arrive deux heures avant la cérémonie.</p>
         {item.pastoral&&item.stage===5&&<p><Button variant="ghost" onClick={()=>open("date")}>Modifier la date</Button></p>}</Card></div>
-        <details className="details-panel"><summary>Parcours du couple</summary><Timeline item={item}/></details></>:
-      <div className="split-grid"><Card className="panel"><h2>Parcours du couple</h2><Timeline item={item}/></Card><Card className="panel"><h2>Bénédiction nuptiale</h2><Badge variant="outline" className="status-warning">Date à confirmer</Badge>
+        <details open className="details-panel"><summary>Parcours du couple</summary><Timeline item={item} working={working} update={values=>quick("parcours",values)}/></details></>:
+      <div className="split-grid"><Card className="panel rounded-xl shadow-none"><h2>Parcours du couple</h2><Timeline item={item} working={working} update={values=>quick("parcours",values)}/>{actionBlock}</Card><Card className="panel rounded-xl shadow-none"><h2>Bénédiction nuptiale</h2><Badge variant="outline" className="status-warning">Date à confirmer</Badge>
         <p>La date peut être confirmée après validation du parcours.</p>{item.pastoral&&item.stage===5&&!confirmingDate&&<Button variant="outline" onClick={()=>open("date")}>Saisir la date</Button>}
-        <div className="rule"/><h3>À préparer</h3><ul className="plain"><li>Date confirmée par les pasteurs</li>{tasks.prep.map(([id,label])=><li key={id}>{label}</li>)}</ul></Card></div>}
-    {!child&&item.editable&&(item.stage<4||item.stage===5&&item.blessing_day&&item.blessing_day<=today()&&item.checked.civil)&&<p><Button variant="outline" disabled={working} onClick={()=>void quick("avancer")}>{item.stage<4?"Étape suivante":"Clôturer le dossier"}</Button></p>}
+        <details className="border-t pt-3"><summary className="cursor-pointer py-1 font-medium">Voir les préparatifs ({tasks.prep.length+1})</summary><ul className="mt-3 list-disc space-y-2 pl-5"><li>Date confirmée par les pasteurs</li>{tasks.prep.map(([id,label])=><li key={id}>{label}</li>)}</ul></details></Card></div>}
+    {!child&&item.editable&&((item.stage<4&&!item.marriage_flow?.some(n=>n.id==="etape-4"))||item.stage===5&&item.blessing_day&&item.blessing_day<=today()&&item.checked.civil)&&<p><Button variant="outline" disabled={working} onClick={()=>void quick("avancer")}>{item.stage<4?"Étape suivante":"Clôturer le dossier"}</Button></p>}
+    {!child&&<MarriageOrganisation item={item} save={values=>mutate("organisation",{values})}/>}
     <Card className="panel">
       <h2>Informations du dossier</h2>
       <div className="grid gap-1 text-sm">
@@ -136,16 +145,43 @@ export function CaseScreen({people,field}:{people:Person[];field:boolean}){
         {item.editable&&<Button variant="outline" aria-label="Gérer les accès" onClick={()=>open("equipe")}>Accès</Button>}
       </div>
     </Card>
-    <details className="details-panel"><summary>Historique du dossier</summary><ul className="history">{item.history.map((h,i)=><li key={i}><strong>{h.label}</strong><small>{h.name||"Formulaire public"} · {dateTimeFr(parseTimestamp(h.created_at),"d MMMM yyyy")}</small></li>)}</ul></details>
+    <details className="details-panel"><summary>Historique du dossier</summary><ul className="history">{item.history.map((h,i)=><li key={i}><strong>{h.label}</strong><small>{h.name||"Formulaire public"} · {dateTimeFr(parseTimestamp(h.created_at),fullDatePattern)}</small></li>)}</ul></details>
     {panel==="note"&&allow&&<EditorDialog title="Notes d’entretien" description={item.title} close={()=>void setPanel(null)} scrollContent={false}>
       <InterviewNotes notes={item.notes??[]} save={item.editable?(body,id)=>mutate("notes",{body,id}):undefined}/>
     </EditorDialog>}
     {panel&&panel!=="note"&&allow&&<CasePanel key={panel} panel={panel} item={item} people={people.filter(p=>p.id!==item.ref)} close={()=>void setPanel(null)}
-      run={async(op,values)=>{await mutate(op,values);await setPanel(null);setNotice("Dossier mis à jour.");}}/>}
+      run={async(op,values)=>{await mutate(op,values);await setPanel(null);notifySuccess("Dossier mis à jour.");}}/>}
   </>;
 }
-function Timeline({item}:{item:CaseDetail}){
+function Timeline({item,working,update}:{item:CaseDetail;working:boolean;update:(values:{status:string;item?:string;checked?:boolean})=>Promise<void>}){
   if(item.kind==="enfants")return null;
+  const flow=item.marriage_flow,active=flow?.find(node=>node.id===item.marriage_status);
+  if(flow&&active){
+    const steps=marriageItems(active.detail);
+    const checks:{status:string;item:string}[]=JSON.parse(item.marriage_checks??"[]");
+    const pending=steps.filter(step=>!checks.some(check=>check.status===active.id&&check.item===step));
+    const previous=active.id==="inscription"?undefined:flow.find(node=>node.next.includes(active.id));
+    return <ol aria-label="Parcours du couple" className="marriage-timeline !mt-0">
+      {previous&&<li data-state="previous"><IconCheck aria-hidden/><div><small>Étape précédente</small><strong>{previous.label}</strong></div></li>}
+      <li data-state="current" aria-current="step"><IconCircleDot aria-hidden/><div><small>Étape actuelle</small><strong>{active.label}</strong>
+        <section aria-label="Sous-étapes de l’étape actuelle" className="mt-2 text-sm">
+          <p role="status" className="font-medium">{pending.length===1?"1 sous-étape à valider":pending.length?pending.length+" sous-étapes à valider":steps.length?"Toutes les sous-étapes sont validées":"Aucune sous-étape prévue"}</p>
+          {steps.map(step=><label key={step} className="flex min-h-11 items-center gap-2 py-1 sm:min-h-8">
+            <Checkbox disabled={working||!item.editable} checked={!pending.includes(step)} onCheckedChange={checked=>void update({status:active.id,item:step,checked})}/>
+            <span className={pending.includes(step)?undefined:"text-muted-foreground"}>{step}</span>
+          </label>)}
+        </section></div></li>
+      {flow.filter(node=>active.next.includes(node.id)).map(node=>{
+        const approval=node.id==="etape-5"&&item.decision!=="approved";
+        const closure=node.id==="etape-6"&&item.stage!==6;
+        return <li key={node.id}><IconArrowRight aria-hidden/><div><small>Étape suivante possible</small><strong>{node.label}</strong>
+          {approval&&<p>L’accord des pasteurs doit être consigné.</p>}
+          {closure&&<p>La clôture du dossier doit être consignée.</p>}
+          {item.editable&&<Button size="sm" className="h-auto min-h-9 max-w-full whitespace-normal" disabled={working||pending.length>0||approval||closure} onClick={()=>void update({status:node.id})}>Passer à « {node.label} »</Button>}
+        </div></li>;
+      })}
+    </ol>;
+  }
   return <ol className="timeline">{stages[item.kind].map((label,i)=><li key={label} className={i<item.stage||item.stage===6?"done":i===item.stage?"current":""}>
     <span className="step-dot" aria-hidden>{i<item.stage||item.stage===6?<IconCheck size={16}/>:null}</span><div><strong>{label}</strong>
     {i===4&&item.decision_date&&<small>{decisions[item.decision as keyof typeof decisions]} · {dateFr(item.decision_date)}</small>}
@@ -185,6 +221,11 @@ function FieldDay({item,run}:{item:CaseDetail;run:Mutation}){
       <p className="font-medium">{item.title}</p>
       <p className="footnote">{dateFr(item.blessing_day)} · {timeFr(item.blessing_time)} · {item.blessing_place}</p>
     </header>
+    <details className="details-panel"><summary>Placement et circulation de l’équipe</summary>
+      <p>Tenue sobre, confortable et harmonisée aux couleurs des mariés. Une fois les préparatifs terminés, chacun rejoint son poste avant leur arrivée.</p>
+      <p>Dans l’auditorium, conserver l’agencement. Famille du marié côté leaders, famille de la mariée côté chantres. Placer les témoins et les intervenants près des premiers rangs selon les places disponibles. Garder libre le couloir du cortège.</p>
+      <p>Pendant les entrées, la prière, les vœux et les photos officielles, rester en place. Pour un déplacement indispensable, passer sur le côté en respectant les axes photo et vidéo. Attendre le signal du référent avant de circuler à la fin.</p>
+    </details>
     <Tabs value={period} onValueChange={value=>void setPeriod(periods.find(key=>key===value)??"avant")}>
       <TabsList aria-label="Moment de la cérémonie" className="field-tabs w-full">{periods.map(key=><TabsTrigger key={key} value={key}>{labels[key]}</TabsTrigger>)}</TabsList>
       <TabsContent value={period}>

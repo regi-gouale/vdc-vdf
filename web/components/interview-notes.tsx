@@ -7,6 +7,7 @@ import {dateTimeFr,parseTimestamp} from "@/lib/dates";
 import type {InterviewNote} from "@/lib/types";
 import {cn} from "@/lib/utils";
 import {ErrorNotice,submitData} from "./forms";
+import {notifySuccess} from "./ui/toast";
 import {Button} from "./ui/button";
 import {FieldLabel} from "./ui/field";
 import {InputGroup,InputGroupAddon,InputGroupButton,InputGroupTextarea} from "./ui/input-group";
@@ -19,7 +20,6 @@ export function InterviewNotes({notes,save}:{
   const [editing,setEditing]=useState<{id:string;draft:string}>();
   const [pending,setPending]=useState(false);
   const [error,setError]=useState("");
-  const [status,setStatus]=useState("");
   const composerId=useId();
   const input=useRef<HTMLTextAreaElement>(null);
   const thread=useRef<HTMLDivElement>(null);
@@ -37,12 +37,11 @@ export function InterviewNotes({notes,save}:{
     if(!save||pending||!body)return;
     setPending(true);
     setError("");
-    setStatus("");
     try{
       await save(body,editingId);
       if(editingId)setEditing(undefined);
       else setDraft("");
-      setStatus(editingId?"Note modifiée.":"Note ajoutée.");
+      notifySuccess(editingId?"Note modifiée.":"Note ajoutée.");
     }catch(error){
       setError(error instanceof Error?error.message:"La note n’a pas pu être enregistrée.");
     }finally{setPending(false);}
@@ -88,7 +87,6 @@ export function InterviewNotes({notes,save}:{
         </InputGroupAddon>
       </InputGroup>
       <ErrorNotice error={error}/>
-      <p className="sr-only" role="status">{status}</p>
     </form>}
   </div>;
 }

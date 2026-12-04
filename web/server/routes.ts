@@ -1,10 +1,13 @@
 const authRoutes=new Map([["auth/sign-in/email","POST"],["auth/sign-out","POST"],["auth/get-session","GET"],["auth/change-password","POST"]]);
 const applicationKinds="(?:fiances|regularisation|enfants)";
 const caseId="[a-zA-Z0-9-]{1,64}";
-const actions="(?:suivi|note|notes|contact|equipe|avancer|decider|date|informer|intervenants|enfant|presence|check)";
+const actions="(?:organisation|suivi|note|notes|contact|equipe|avancer|decider|date|informer|intervenants|enfant|presence|check)";
 const isRoute=(pattern:string,route:string)=>new RegExp("^"+pattern+"$").test(route);
 export function permitted(route:string,method:string) {
   if(authRoutes.has(route))return authRoutes.get(route)===method;
+  if(isRoute("vdc/mariage/"+applicationKinds,route)&&!route.endsWith("/enfants"))return method==="GET"||method==="POST";
+  if(isRoute(`vdc/mariage/dossier/${caseId}`,route))return method==="POST";
+  if(route==="vdc/mariage/session")return method==="GET"||method==="POST";
   if(route==="vdc/invitation")return method==="POST";
   if(route==="health"||route==="vdc/espace")return method==="GET";
   if(route==="vdc/repertoire-couples")return method==="GET"||method==="POST";

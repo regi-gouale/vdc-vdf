@@ -240,27 +240,62 @@
       [
         "runbook",
         "Faire valider le déroulé",
-        "Ruth"
+        "Responsable ou adjoint · Validation des pasteurs"
       ],
       [
         "speakers",
         "Consigner les noms du modérateur et du prédicateur",
-        "Ruth"
+        "Désignation par les pasteurs · Transmission par le référent"
       ],
       [
         "venue",
         "Confirmer le lieu, l’équipe de service et la technique",
-        "Équipe mariage"
+        "Inscrire la date au planning, vérifier la disponibilité et mobiliser deux à trois personnes."
       ],
       [
         "rehearsal",
         "Organiser la répétition",
-        "Coordination des mariés"
+        "Point trimestriel en présentiel et répétitions simultanées avec les référents Coordi, la dame de compagnie et le best man si possible."
       ],
       [
         "civil",
         "Vérifier l’attestation de mariage civil",
         "Équipe mariage"
+      ],
+      [
+        "validated-group",
+        "Ouvrir le groupe des couples validés et recueillir les informations",
+        "WhatsApp et Google Form · horaires, invités, contacts et contraintes."
+      ],
+      [
+        "contributors",
+        "Confirmer les rôles, les chants et le cortège",
+        "Référent Coordi · renseigner les coordonnées et l’ordre dans le carnet du couple."
+      ],
+      [
+        "sequence",
+        "Préparer le déroulé avec les intervenants",
+        "Accueil, cortège, chants, prière, lectures, témoignages, prédication, vœux, alliances, bénédiction, proclamation, prière finale et sortie."
+      ],
+      [
+        "video",
+        "Envoyer la vidéo de répétition la veille",
+        "Au référent Coordi des mariés."
+      ],
+      [
+        "departments",
+        "Confirmer les équipes et les réservations",
+        "Admin, sonorisation, multimédia, accueil, MLA et DIREX."
+      ],
+      [
+        "equipment",
+        "Préparer les documents et le panier",
+        "Caution, deux coussins, Bible, certificat encadré, livre d’or, stylos, encre et deux déroulés A5, plus un de secours si possible."
+      ],
+      [
+        "final-review",
+        "Faire le dernier point avec les mariés et les intervenants",
+        "Relancer les confirmations et signaler aux pasteurs tout changement nécessitant une décision."
       ]
     ],
     "avant": [
@@ -290,6 +325,16 @@
         ""
       ],
       [
+        "seating",
+        "Installer les familles et vérifier les postes",
+        "À l’église, famille de la mariée côté chantres, famille du marié côté leaders. Confirmer témoins, MLA, son, photo et vidéo."
+      ],
+      [
+        "coordi",
+        "Confirmer l’arrivée avec le référent Coordi",
+        "Orienter les accompagnants en salle d’attente. Signal lorsque les mariés sont présents ou à 10–15 minutes selon le déroulé."
+      ],
+      [
         "signal",
         "Donner le signal au modérateur",
         ""
@@ -315,6 +360,11 @@
         "exit",
         "Coordonner la sortie et les annonces",
         ""
+      ],
+      [
+        "coverage",
+        "Préserver les axes photo et vidéo",
+        "Pendant les temps forts, rester en poste. Le coordi apporte coussin, Bible ou livre d’or ; la dame de compagnie et le best man assistent les mariés."
       ]
     ],
     "apres": [
@@ -337,6 +387,11 @@
         "debrief",
         "Classer l’attestation et faire le débrief",
         ""
+      ],
+      [
+        "condition",
+        "Confirmer le nettoyage et signaler les dommages",
+        "Photo de remise en état, décoration retirée, offrandes et panier rangés. En cas de dommage, relever les frais à déduire de la caution."
       ]
     ]
   },

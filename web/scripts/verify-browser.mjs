@@ -20,6 +20,8 @@ export async function verifyBrowser(base,password,readInvitation) {
       writeText:async value=>{window.copiedFormUrl=value;},
     }});
   });
+  const toast=(page,name)=>page.getByRole("region",{name:"Notifications",exact:true})
+    .getByRole("dialog",{name,exact:true});
   let auditedViews=0;
   const audit = async (page, name) => {
     if (screenshotDir) {
@@ -130,7 +132,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     assert.deepEqual(await desktop.locator(".birthday-list li span").allTextContents(),["Leslie","Ruth"]);
     const mainNavigation=desktop.getByRole("navigation",{name:"Navigation principale"});
     const footerNavigation=desktop.locator('[data-slot="sidebar-footer"]').getByRole("navigation",{name:"Navigation secondaire"});
-    assert.deepEqual(await mainNavigation.getByRole("link").allTextContents(),["Accueil","Formations","Présentation","Familles"]);
+    assert.deepEqual(await mainNavigation.getByRole("link").allTextContents(),["Accueil","Mariage","Présentation","Familles"]);
     assert.deepEqual(await footerNavigation.getByRole("link").allTextContents(),["Formulaires","Équipe","Paramètres"]);
     await footerNavigation.getByRole("link",{name:"Formulaires"}).click();
     await desktop.getByRole("heading",{name:"Formulaires",exact:true}).waitFor();
@@ -150,6 +152,9 @@ export async function verifyBrowser(base,password,readInvitation) {
       ["enfants","Présentation des enfants"],
     ]){
       await desktop.getByRole("button",{name:`Copier le lien public · ${title}`,exact:true}).click();
+      const copied=toast(desktop,"Lien local copié. Il fonctionne sur cet ordinateur.");
+      await copied.getByRole("button",{name:"Fermer la notification"}).click();
+      await copied.waitFor({state:"hidden"});
       const link=await desktop.evaluate(()=>window.copiedFormUrl);
       assert.equal(link,`${base}/inscriptions/${kind}/`);
       await publicPage.goto(link);
@@ -190,7 +195,6 @@ export async function verifyBrowser(base,password,readInvitation) {
     await publicPage.getByRole("button",{name:"Envoyer la demande"}).click();
     await publicPage.waitForFunction(()=>document.activeElement?.textContent==="Inscription reçue"&&document.activeElement?.tagName==="H1");
     await publicPage.close();
-    assert.equal(await desktop.getByText("Lien local copié. Il fonctionne sur cet ordinateur.",{exact:true}).count(),3);
     await checkActionRows(desktop,3);
     await footerNavigation.getByRole("link",{name:"Paramètres"}).click();
     await desktop.getByRole("heading",{name:"Paramètres",exact:true}).waitFor();
@@ -216,7 +220,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     await desktop.keyboard.press("Escape");
     await desktop.getByRole("dialog").waitFor({state:"hidden"});
     assert.equal(await desktop.getByRole("button",{name:"Modifier la fiche"}).evaluate(el=>el===document.activeElement),true);
-    await mainNavigation.getByRole("link",{name:"Formations",exact:true}).click();
+    await mainNavigation.getByRole("link",{name:"Mariage",exact:true}).click();
     const parcours=desktop.getByRole("combobox",{name:"Parcours"});
     const parcoursValue=parcours.locator('[data-slot="select-value"]');
     assert.equal(await parcoursValue.textContent(),"Tous");
@@ -264,8 +268,8 @@ export async function verifyBrowser(base,password,readInvitation) {
     const mobileSidebar=mobile.getByRole("dialog");
     await mobileSidebar.waitFor();
     assert.deepEqual(await mobileSidebar.locator('[data-slot="sidebar-footer"]').getByRole("link").allTextContents(),["Formulaires","Équipe","Paramètres"]);
-    await mobileSidebar.getByRole("link",{name:"Formations",exact:true}).click();
-    await mobile.getByRole("heading",{name:"Formations",exact:true}).waitFor();
+    await mobileSidebar.getByRole("link",{name:"Mariage",exact:true}).click();
+    await mobile.getByRole("heading",{name:"Mariage",exact:true}).waitFor();
     await mobile.getByRole("dialog").waitFor({state:"hidden"});
     await checkActionRows(mobile,1);
     await mobile.setViewportSize({width:568,height:320});
@@ -315,7 +319,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     await mobile.getByRole("textbox",{name:"Date de naissance"}).fill("2020-04-05");
     await mobile.getByText(/le jour de la cérémonie · À vérifier/).waitFor();
     await mobile.getByRole("button",{name:"Enregistrer l’inscription"}).tap();
-    await mobile.getByRole("status").getByText(/Inscription enregistrée/).waitFor();
+    await toast(mobile,/Inscription enregistrée/).waitFor();
     assert.equal(new URL(mobile.url()).searchParams.get("ceremonie"),"presentation-b");
 
     const childLead=await browser.newPage({viewport:{width:390,height:844}});
@@ -427,7 +431,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     await photoDialog.getByLabel("Choisir une photo").setInputFiles(file);
     await photoDialog.getByRole("button",{name:"Enregistrer la photo"}).tap();
     await photoDialog.waitFor({state:"hidden"});
-    await mobile.getByText("Photo de profil enregistrée.",{exact:true}).waitFor();
+    await toast(mobile,"Photo de profil enregistrée.").waitFor();
     const photoByMember='li img[src^="/api/vdc/equipe/photo/3?"]';
     const savedPhoto=teamRoster.locator(photoByMember);
     await savedPhoto.waitFor();
@@ -466,7 +470,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     await mobile.getByRole("button",{name:"Ma photo",exact:true}).tap();
     await checkActionRows(mobile,1,photoDialog);
     await photoDialog.getByRole("button",{name:"Retirer la photo"}).tap();
-    await mobile.getByText("Photo de profil retirée.",{exact:true}).waitFor();
+    await toast(mobile,"Photo de profil retirée.").waitFor();
     await savedPhoto.waitFor({state:"detached"});
     assert.equal((await desktop.request.get(base+photoUrl)).status(),404);
     await mobile.getByRole("button",{name:"Ma photo",exact:true}).tap();
@@ -507,7 +511,9 @@ export async function verifyBrowser(base,password,readInvitation) {
     await coupleRole.getByText("Membre",{exact:true}).waitFor();
     await audit(mobile,"27-equipe-affectations-paysage");
     await editor.getByRole("button",{name:"Enregistrer les affectations",exact:true}).tap();
-    await mobile.getByRole("status").filter({hasText:"Affectations enregistrées."}).waitFor();
+    await toast(mobile,"Affectations enregistrées.").waitFor();
+    assert.equal(await mobile.locator('[data-page="team"]').getByText("Affectations enregistrées.",{exact:true}).count(),0);
+    await toast(mobile,"Affectations enregistrées.").waitFor({state:"hidden",timeout:10000});
     const afterAssignment=(await (await mobile.request.get(base+"/api/vdc/espace")).json()).team.assignments;
     assert.equal(afterAssignment.find(row=>row.member_id===4&&row.pole==="Vie de couple")?.role,"Membre");
     await mobile.setViewportSize({width:320,height:740});
@@ -654,7 +660,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     const admin=await browser.newPage({viewport:{width:1024,height:850}});
     await signIn(admin,1);
     await admin.getByRole("heading",{name:"Prochaines actions de l’équipe"}).waitFor();
-    await admin.getByRole("navigation",{name:"Navigation principale"}).getByRole("link",{name:"Formations"}).click();
+    await admin.getByRole("navigation",{name:"Navigation principale"}).getByRole("link",{name:"Mariage"}).click();
     await admin.getByRole("heading",{name:"Tous les dossiers"}).waitFor();
     await admin.getByRole("link",{name:"Couple de recette",exact:true}).click();
     await admin.getByRole("button",{name:"Modifier la fiche",exact:true}).click();
@@ -713,7 +719,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     await reception.getByRole("combobox",{name:"Régularisation · EP1MT"}).waitFor();
     await checkDialogWidth(reception);
     await reception.getByRole("button",{name:"Enregistrer",exact:true}).click();
-    await admin.getByText("Paramètres enregistrés.",{exact:true}).waitFor();
+    await toast(admin,"Paramètres enregistrés.").waitFor();
     await admin.goto(base+"/formulaires/");
     const fiancesCard=admin.getByRole("region",{name:"Formation des fiancés · EP1MR"});
     const regularisationCard=admin.getByRole("region",{name:"Régularisation · EP1MT"});
@@ -743,7 +749,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     await recipient.click();
     await admin.getByRole("option",{name:/^Leslie/}).click();
     await intakeEditor.getByRole("button",{name:"Ouvrir les inscriptions",exact:true}).click();
-    await fiancesCard.getByText("Inscriptions ouvertes. Vous pouvez partager le lien.",{exact:true}).waitFor();
+    await toast(admin,"Inscriptions ouvertes. Vous pouvez partager le lien.").waitFor();
     await fiancesCard.getByText(/Référent.*Leslie/).waitFor();
     assert.equal((await (await fetch(base+"/api/vdc/inscriptions/fiances")).json()).active,true);
 
@@ -797,7 +803,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     await newCeremony.getByText("Ouvrir les inscriptions publiques").click();
     await checkActionRows(admin,1,newCeremony);
     await newCeremony.getByRole("button",{name:"Créer la cérémonie"}).click();
-    await admin.getByRole("status").getByText("Cérémonie créée.",{exact:true}).waitFor();
+    await toast(admin,"Cérémonie créée.").waitFor();
     await admin.getByRole("combobox",{name:"Cérémonie",exact:true}).getByText(/Lyon Sud de recette/).waitFor();
     await admin.getByRole("button",{name:"Gérer les cérémonies"}).click();
     await admin.waitForURL(url=>url.searchParams.get("vue")==="ceremonies");
@@ -837,7 +843,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     await accountSheet.getByLabel("Nom d’affichage (facultatif)",{exact:true}).fill("Collaboration interface");
     await audit(admin,"17-compte-collaborateur-mobile");
     await accountSheet.getByRole("button",{name:"Créer le compte",exact:true}).click();
-    await admin.getByRole("status").filter({hasText:/^Compte collaborateur créé\.$/}).waitFor();
+    await toast(admin,"Compte collaborateur créé.").waitFor();
 
     await admin.getByRole("button",{name:/^Droits des collaborateurs/}).click();
     const permissions=admin.getByRole("dialog",{name:"Droits des collaborateurs"});
@@ -853,7 +859,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     await checkDialogWidth(permissions);
     await audit(admin,"19-habilitations-mobile");
     await permissions.getByRole("button",{name:"Enregistrer l’habilitation",exact:true}).click();
-    await admin.getByRole("status").filter({hasText:/^Habilitation enregistrée\.$/}).waitFor();
+    await toast(admin,"Habilitation enregistrée.").waitFor();
     await admin.getByRole("button",{name:"Réception des inscriptions"}).click();
     const chooseRecipient=async(label,name)=>{
       await reception.getByRole("combobox",{name:label,exact:true}).click();
@@ -866,7 +872,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     await chooseRecipient("Régularisation · EP1MT",`Collaboration interface · ${email}`);
     await chooseRecipient("Présentation des enfants",eventsAccount);
     await reception.getByRole("button",{name:"Enregistrer",exact:true}).click();
-    await admin.getByText("Paramètres enregistrés.",{exact:true}).waitFor();
+    await toast(admin,"Paramètres enregistrés.").waitFor();
     const teamData=(await (await admin.request.get(base+"/api/vdc/espace")).json()).team;
     const regularisationRefId=teamData.people.find(person=>person.email===email).id;
     assert.equal(teamData.config.fiances_intake,4);
@@ -943,7 +949,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     await nameField.fill(newName);
     await audit(collaborator,"20-nom-affichage-mobile");
     await nameSheet.getByRole("button",{name:"Enregistrer mon nom",exact:true}).click();
-    await collaborator.getByRole("status").filter({hasText:/^Nom modifié\.$/}).waitFor();
+    await toast(collaborator,"Nom modifié.").waitFor();
     await collaborator.getByRole("region",{name:"Mon compte"}).getByText(newName,{exact:true}).waitFor();
     const renamedDetail=await (await collaborator.request.get(base+"/api/vdc/dossiers/"+receivedCase.id)).json();
     assert.equal(renamedDetail.ref_name,newName);
@@ -960,7 +966,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     await audit(collaborator,"25-erreur-mot-de-passe-mobile");
     await confirmation.fill(newPassword);
     await savePassword.click();
-    await collaborator.getByRole("status").filter({hasText:/^Mot de passe modifié\.$/}).waitFor();
+    await toast(collaborator,"Mot de passe modifié.").waitFor();
     await collaborator.goto(base+"/");
     await collaborator.getByRole("heading",{name:"Accueil",exact:true}).waitFor();
     await collaborator.close();
@@ -984,7 +990,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     await admin.getByRole("option",{name:"Membre",exact:true}).click();
     await memberProfile.getByRole("button",{name:"Enregistrer les affectations"}).click();
     await memberProfile.waitFor({state:"hidden"});
-    await admin.getByText("Affectations enregistrées.",{exact:true}).waitFor();
+    await toast(admin,"Affectations enregistrées.").waitFor();
     const updatedTeam=(await (await admin.request.get(base+"/api/vdc/espace")).json()).team;
     assert.ok(updatedTeam.assignments.some(row=>row.member_id===4&&row.pole==="Vie de couple"&&row.role==="Membre"));
     assert.equal(await eventMember.evaluate(button=>button===document.activeElement),true);
@@ -1000,7 +1006,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     const invitedAddress="invite-navigateur@example.test";
     await invitationDialog.getByLabel("Adresse e-mail").fill(invitedAddress);
     await invitationDialog.getByRole("button",{name:"Envoyer l’invitation"}).click();
-    await admin.getByText("Invitation envoyée.",{exact:true}).waitFor();
+    await toast(admin,"Invitation envoyée.").waitFor();
     const invitedPage=await browser.newPage({viewport:{width:320,height:740}});
     await invitedPage.goto(readInvitation(invitedAddress).href);
     await invitedPage.getByLabel("Mot de passe",{exact:true}).fill(password);

@@ -260,3 +260,38 @@
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
 }
+
+.marriage-timeline { display:grid; gap:1.2rem; margin-top:1.25rem; position:relative; }
+.marriage-timeline > li { position:relative; display:grid; grid-template-columns:1.25rem minmax(0,1fr); gap:.75rem; align-items:start; }
+.marriage-timeline > li:not(:last-child)::after { content:""; position:absolute; left:.59rem; top:1.5rem; bottom:-1rem; width:1px; background:var(--border); }
+.marriage-timeline > li > svg { width:1.25rem; height:1.25rem; margin-top:.1rem; color:var(--muted-foreground); }
+.marriage-timeline > li > div { display:grid; justify-items:start; gap:.2rem; }
+.marriage-timeline > li small, .marriage-timeline > li p { color:var(--muted-foreground); font-size:.875rem; }
+.marriage-timeline > li strong { font-size:1rem; }
+.marriage-timeline [data-state=previous] > div { display:flex; flex-wrap:wrap; align-items:baseline; gap:.5rem; }
+.marriage-timeline [data-state=previous] strong { font-weight:500; }
+.marriage-timeline [data-state=current] > svg { color:var(--primary); }
+.marriage-timeline [data-state=current] > div { background:var(--muted); border-radius:.65rem; padding:.85rem 1rem; }
+.marriage-timeline [data-state=current] strong { font-size:1.25rem; }
+.marriage-timeline > li button { margin-top:.4rem; }
+
+/* Two linked rings mark the open couple. */
+.couple-rings { position:relative; flex:none; width:1.75rem; height:1.25rem; color:var(--primary); }
+.couple-rings::before, .couple-rings::after { content:""; position:absolute; width:1rem; height:1rem; border:2px solid currentColor; border-radius:50%; }
+.couple-rings::before { left:.12rem; top:0; }
+.couple-rings::after { right:.12rem; bottom:0; }
+@media (prefers-reduced-motion:no-preference) {
+  .couple-rings::after { animation:couple-ring-join 200ms ease-out; }
+  @keyframes couple-ring-join { from { transform:translateX(.32rem); opacity:.5; } to { transform:translateX(0); opacity:1; } }
+}
+
+.session-task-list { border-block:1px solid var(--border); }
+.session-task-list .details-panel { border:0; border-radius:0; padding:0; }
+.session-task-list details + details { border-top:1px solid var(--border); }
+.session-task-list summary { display:grid; grid-template-columns:1rem minmax(0,1fr) auto; align-items:center; gap:.75rem; min-height:3rem; padding:.5rem; }
+.session-task-list summary::-webkit-details-marker { display:none; }
+.session-task-list summary:focus-visible { outline:2px solid var(--primary); outline-offset:-2px; }
+.session-task-list summary small { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.session-task-list details[open] summary > svg { transform:rotate(90deg); }
+.session-task-list details[open] { padding-bottom:.75rem; }
+.session-planning .heading { align-items:center; }

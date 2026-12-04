@@ -11,6 +11,7 @@ import {ageAt,canEditCase,childOptions,childProgress,dateFr,today} from "@/lib/d
 import type {DossierRow,Member} from "@/lib/types";
 import {casePath,DataForm,Field,FormSelect} from "./forms";
 import {Checkbox} from "./ui/checkbox";
+import {notifySuccess} from "./ui/toast";
 import {Button} from "./ui/button";
 import {Card} from "./ui/card";
 import {Cell,NameCell,Table,type TeamData} from "./workspace";
@@ -21,7 +22,6 @@ export function Children({cases,team,member,refresh,register}:{cases:DossierRow[
   const [view,setView]=useQueryState("vue",parseAsStringEnum(["jour-j","ceremonies"]));
   const [from]=useQueryState("depuis");
   const [creating,setCreating]=useState(false);
-  const [notice,setNotice]=useState("");
   const currentDay=today();
   const event=team.ceremonies.find(c=>c.id===ceremony)
     ??team.ceremonies.find(c=>c.day>=currentDay)
@@ -36,7 +36,7 @@ export function Children({cases,team,member,refresh,register}:{cases:DossierRow[
     <header className="grid gap-4 child-heading">
       <div className="page-heading">
         <h1>Présentation des enfants</h1>
-        <CeremonyCreateButton canManage={team.manage} open={()=>{setNotice("");setCreating(true);}}/>
+        <CeremonyCreateButton canManage={team.manage} open={()=>setCreating(true)}/>
       </div>
       <div className="page-heading">
         {team.ceremonies.length>1?<div className="w-full sm:w-72"><Field label="Cérémonie"><FormSelect value={event?.id??null} onValueChange={value=>void setCeremony(value)}
@@ -49,15 +49,14 @@ export function Children({cases,team,member,refresh,register}:{cases:DossierRow[
           {canRegister&&<Button aria-label="Inscrire une famille" onClick={()=>register(event.id)}><IconPlus aria-hidden/> Inscrire</Button>}
           {event&&!canRegister&&<Badge variant="outline">{past?"Cérémonie passée":"Inscriptions fermées"}</Badge>}
           <Button variant="outline" aria-label={team.manage?"Gérer les cérémonies":"Voir les cérémonies"}
-            onClick={()=>{setNotice("");void setView("ceremonies");}}>Cérémonies</Button>
+            onClick={()=>void setView("ceremonies")}>Cérémonies</Button>
         </div>
       </div>
     </header>
-    {notice&&<p className="notice no-print" role="status">{notice}</p>}
     {team.manage&&creating&&<CeremonyEditor refresh={refresh} close={()=>setCreating(false)} saved={async id=>{
       await Promise.all([setCeremony(id),setView(null)]);
       setCreating(false);
-      setNotice("Cérémonie créée.");
+      notifySuccess("Cérémonie créée.");
     }}/>}
     {event?<Tabs value={view==="jour-j"?"jour-j":"preparation"} onValueChange={value=>void setView(value==="jour-j"?"jour-j":null)}>
       <TabsList aria-label="Vue de la cérémonie" className="w-full sm:w-fit"><TabsTrigger value="preparation">Préparation</TabsTrigger><TabsTrigger value="jour-j">Liste du jour J</TabsTrigger></TabsList>
@@ -94,6 +93,7 @@ function AttendanceForm({row,refresh}:{row:DossierRow;refresh:()=>Promise<void>}
   return <DataForm label="Enregistrer le pointage" onSubmit={async()=>{
     await api(`/dossiers/${row.id}/presence`,{presence,given,revision:row.revision});
     await refresh();
+    notifySuccess("Pointage enregistré.");
   }}>
     <Field label="Présence"><FormSelect value={presence} onValueChange={value=>{
       setPresence(value??"unmarked");

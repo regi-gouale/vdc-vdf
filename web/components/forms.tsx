@@ -1,6 +1,7 @@
 "use client";
 
 import {useEffect,useRef,useState,type FormEvent,type ReactNode,type ReactElement,cloneElement,useId} from "react";
+import {useQueryState} from "nuqs";
 import Link from "next/link";
 import {IconArrowLeft,IconChevronDown,IconTrash} from "@tabler/icons-react";
 import {api} from "@/lib/api";
@@ -176,18 +177,22 @@ export const answersFrom=(kind:Kind,form:FormData)=>Object.fromEntries(fieldsFor
 export function Application({kind,internal=false,initialCeremony,back,created}:{
   kind:Kind;internal?:boolean;initialCeremony?:string|null;back?:()=>void;created?:(id?:string)=>void;
 }){
-  const [data,setData]=useState<{active:boolean;ceremonies:Ceremony[]}>(),[error,setError]=useState(""),[sent,setSent]=useState(false);
+  const [data,setData]=useState<{active:boolean;ceremonies:Ceremony[];formations:string[]}>(),[error,setError]=useState(""),[sent,setSent]=useState(false);
+  const [linked]=useQueryState("formation");
+  const target=internal||kind==="enfants"?null:linked;
+  const [formation,setFormation]=useState("");
   const [event,setEvent]=useState(""),[children,setChildren]=useState([{id:0,birth:""}]);const [counter,setCounter]=useState(1);
   const [retry,setRetry]=useState(0);
   const confirmation=useRef<HTMLHeadingElement>(null);
   useEffect(()=>{if(sent)confirmation.current?.focus();},[sent]);
-  useEffect(()=>{let live=true;api<{active:boolean;ceremonies:Ceremony[]}>(`/inscriptions/${kind}`).then(result=>{
+  useEffect(()=>{let live=true;api<{active:boolean;ceremonies:Ceremony[];formations:string[]}>(`/inscriptions/${kind}${target?"?formation="+encodeURIComponent(target):""}`).then(result=>{
     if(live){
       setData(result);
+      setFormation(result.formations.length===1?result.formations[0]:"");
       const selected=result.ceremonies.find(c=>c.id===initialCeremony);
       setEvent(selected?.id??(result.ceremonies.length===1?result.ceremonies[0].id:""));
     }
-  }).catch(error=>{if(live)setError(error.message);});return()=>{live=false;};},[kind,initialCeremony,retry]);
+  }).catch(error=>{if(live)setError(error.message);});return()=>{live=false;};},[kind,initialCeremony,retry,target]);
   if(sent)return <Card className="public-card narrow panel"><h1 ref={confirmation} tabIndex={-1}>Inscription reçue</h1><p className="footnote">Votre demande a été transmise à l’équipe VDC/VDF.</p>
     <Link className="back" href="/inscriptions/"><IconArrowLeft className="size-4" aria-hidden/> Retour aux formulaires</Link></Card>;
   const child=kind==="enfants",ceremony=data?.ceremonies.find(c=>c.id===event);
@@ -196,7 +201,7 @@ export function Application({kind,internal=false,initialCeremony,back,created}:{
     <header className="grid gap-2">
       {internal?<Button variant="link" className="w-fit justify-start px-0" onClick={back}><IconArrowLeft aria-hidden/> Retour à la liste</Button>:
         <Link className="back" href="/inscriptions/"><IconArrowLeft className="size-4" aria-hidden/> Retour aux formulaires</Link>}
-      <h1>{programs[kind]}</h1>
+      <h1>{programs[kind]}</h1>{target&&<p>{target}</p>}
       {child&&data?.active&&<p className="footnote">L’âge est évalué le jour de la cérémonie. Dès 2 ans, l’équipe vérifie la demande.</p>}
       {data?.active&&<p className="footnote">Les champs marqués d’un astérisque sont obligatoires.</p>}
     </header>
@@ -211,12 +216,13 @@ export function Application({kind,internal=false,initialCeremony,back,created}:{
         </Button>}
         onSubmit={async form=>{
         const result=await api<{id?:string}>(`/${internal?"inscription-interne":"inscriptions"}/${kind}`,{
-          answers:answersFrom(kind,form),website:text(form,"website"),event,
+          answers:answersFrom(kind,form),website:text(form,"website"),event,formation:target??formation,
           known:text(form,"known")||"unknown",children:children.map(c=>({name:text(form,`child-${c.id}`),birth:text(form,`birth-${c.id}`)})),
         });
         if(internal)created?.(result.id);else setSent(true);
       }}>
         <div hidden><label>Laisser vide<Input name="website" tabIndex={-1} autoComplete="off"/></label></div>
+        {!child&&!target&&<Field label="Formation *"><FormSelect required value={formation||null} placeholder="Choisir une formation" onValueChange={value=>setFormation(value??"")} options={data.formations.map(name=>({value:name,label:name}))}/></Field>}
         {child?<><Field label="Cérémonie *"><FormSelect name="ceremonie" value={event||null} onValueChange={value=>setEvent(value??"")} required
           placeholder="Choisir une cérémonie" options={data.ceremonies.map(c=>({value:c.id,label:`${dateFr(c.day)} · ${c.place}`}))}/></Field>
           <section className="form-section border-t pt-5">

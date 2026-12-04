@@ -8,6 +8,7 @@ import {api} from "@/lib/api";
 import type {Member} from "@/lib/types";
 import {DataForm,Field,FormSelect,text} from "./forms";
 import {Checkbox} from "./ui/checkbox";
+import {notifySuccess} from "./ui/toast";
 import {Button} from "./ui/button";
 import {Card} from "./ui/card";
 import {Tabs,TabsContent,TabsList,TabsTrigger} from "./ui/tabs";
@@ -72,23 +73,20 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
     requestAnimationFrame(()=>memberTrigger.current?.focus());
   };
   const selectedPerson=data.people.find(person=>person.id===selectedMember);
-  const [message,setMessage]=useState("");
-  const set=(value:Panel)=>{setMessage("");void setPanel(value);};
   const profile=data.people.find(p=>p.id===member.id);
   const people=[...data.people].sort((a,b)=>a.name.localeCompare(b.name,"fr"));
   const finish=async(status:string)=>{
     await refresh().catch(()=>{status+=" Actualisez la page pour voir vos changements.";});
     await setPanel(null);
-    setMessage(status);
+    notifySuccess(status);
   };
   const visible=panel==="photo"&&profile||panel==="anniversaire"||panel==="organigramme"&&data.manage;
   const heading=panel==="photo"?"Ma photo":panel==="anniversaire"?"Mon anniversaire":"Modifier l’organigramme";
   return <div data-page="team" className="grid w-full min-w-0 gap-6 sm:gap-8">
     <header className="page-heading">
       <h1>Équipe</h1>
-      {!!member.director&&<Button className="min-h-11" onClick={()=>set("inviter")}><IconUserPlus aria-hidden/> Inviter un membre</Button>}
+      {!!member.director&&<Button className="min-h-11" onClick={()=>void setPanel("inviter")}><IconUserPlus aria-hidden/> Inviter un membre</Button>}
     </header>
-    <div role="status" className={message?"notice":"sr-only"}>{message}</div>
     <div className="grid min-w-0 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(14rem,17rem)]">
       <Tabs value={view} onValueChange={value=>void setView(value==="organigramme"?value:"membres")}>
         <TabsList aria-label="Vue de l’équipe" variant="line" className="w-full justify-start border-b border-border p-0 pb-1">
@@ -98,16 +96,15 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
         <TabsContent value="membres" keepMounted className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-muted-foreground">{people.length} {people.length===1?"membre":"membres"}</p>
-            <Button variant="ghost" className="min-h-11 px-2" onClick={()=>set("photo")}><IconCamera aria-hidden/> Ma photo</Button>
+            <Button variant="ghost" className="min-h-11 px-2" onClick={()=>void setPanel("photo")}><IconCamera aria-hidden/> Ma photo</Button>
           </div>
           <TeamRoster people={people} choose={(id,button)=>{
             memberTrigger.current=button;
-            setMessage("");
             setSelectedMember(id);
           }}/>
         </TabsContent>
         <TabsContent value="organigramme" className="space-y-3">
-          {data.manage&&<Button variant="outline" className="min-h-11" onClick={()=>set("organigramme")}>Modifier l’organigramme</Button>}
+          {data.manage&&<Button variant="outline" className="min-h-11" onClick={()=>void setPanel("organigramme")}>Modifier l’organigramme</Button>}
           <TeamOrganization people={people} assignments={data.assignments}/>
         </TabsContent>
       </Tabs>
@@ -115,7 +112,7 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
         <h2 id="team-birthdays-title">Anniversaires à venir</h2>
         {!!data.birthdays.length&&<p className="footnote">Aujourd’hui et les 29 prochains jours</p>}
         <BirthdayList birthdays={data.birthdays} highlightToday/>
-        <Button variant="ghost" className="min-h-11 w-fit px-2" onClick={()=>set("anniversaire")}><IconCake aria-hidden/> Modifier mon anniversaire</Button>
+        <Button variant="ghost" className="min-h-11 w-fit px-2" onClick={()=>void setPanel("anniversaire")}><IconCake aria-hidden/> Modifier mon anniversaire</Button>
       </aside>
     </div>
     {selectedPerson&&<EditorDialog title={selectedPerson.name} description="Fiche membre" close={closeMember}>
@@ -130,7 +127,7 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
     </EditorDialog>}
     {!!member.director&&panel==="inviter"&&<InviteMemberDialog close={()=>void setPanel(null)} saved={async()=>{
       await setPanel(null);
-      setMessage("Invitation envoyée.");
+      notifySuccess("Invitation envoyée.");
     }}/>}
     {!!member.director&&(panel==="delegation"||panel==="reception")&&
       <AdministrationDialog panel={panel} data={data} save={()=>finish("Paramètres enregistrés.")} close={()=>void setPanel(null)}/>}
@@ -139,14 +136,12 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
 
 export function TeamSettings({data,member,refresh}:{data:TeamData;member:Member;refresh:()=>Promise<void>}){
   const [panel,setPanel]=useQueryState("ouvrir",parseAsStringEnum<SettingsPanel>(["nom","photo","anniversaire","mot-de-passe","compte","habilitation",...administrationPanels]));
-  const [saved,setSaved]=useState<{panel:SettingsPanel;message:string}>();
-  const open=(value:SettingsPanel)=>{setSaved(undefined);void setPanel(value);};
   const close=()=>void setPanel(null);
   const finish=async(message:string,reload=true)=>{
     if(!panel)return;
     if(reload)await refresh().catch(()=>{message+=" Actualisez la page pour voir vos changements.";});
     await setPanel(null);
-    setSaved({panel,message});
+    notifySuccess(message);
   };
   const profile=data.people.find(person=>person.id===member.id)??{...member,photo_version:null};
   const birthday=birthdayText(member.birth_day,member.birth_month);
@@ -154,7 +149,7 @@ export function TeamSettings({data,member,refresh}:{data:TeamData;member:Member;
   const pastoralCount=data.people.filter(person=>person.pastoral&&!person.director).length;
   const openForms=Object.values(data.intake).filter(Boolean).length;
   const row=(key:SettingsPanel,title:string,icon:ReactNode,value?:string)=><SettingsRow
-    title={title} icon={icon} value={value} open={()=>open(key)} feedback={saved?.panel===key?saved.message:undefined}/>;
+    title={title} icon={icon} value={value} open={()=>void setPanel(key)}/>;
 
   return <div className="grid w-full max-w-3xl gap-7" data-page="settings">
     <h1>Paramètres</h1>
@@ -198,8 +193,8 @@ function SettingsGroup({title,children}:{title:string;children:ReactNode}){
   </section>;
 }
 
-function SettingsRow({title,value,icon,open,feedback}:{
-  title:string;value?:string;icon:ReactNode;open:()=>void;feedback?:string;
+function SettingsRow({title,value,icon,open}:{
+  title:string;value?:string;icon:ReactNode;open:()=>void;
 }){
   return <li className="min-w-0">
     <Button type="button" variant="ghost" aria-haspopup="dialog"
@@ -212,7 +207,6 @@ function SettingsRow({title,value,icon,open,feedback}:{
       </span>
       <IconChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground"/>
     </Button>
-    <p role="status" className={feedback?"px-3 pb-2 text-sm text-foreground sm:pl-14":"sr-only"}>{feedback}</p>
   </li>;
 }
 
