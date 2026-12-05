@@ -8,7 +8,6 @@ import type {TeamPerson} from "@/lib/types";
 import {DataForm,Field,FormSelect,text} from "./forms";
 import {MemberAvatar} from "./member-avatar";
 import {TeamRoster} from "./team-roster";
-import {Badge} from "./ui/badge";
 import {Button} from "./ui/button";
 import type {TeamData} from "./workspace";
 
@@ -37,12 +36,12 @@ export function TeamOrganization({people,assignments}:OrganizationProps){
       {poles.map(pole=>{
         const assigned=assignments.filter(row=>row.pole===pole)
           .sort((a,b)=>Number(a.role==="Membre")-Number(b.role==="Membre")||a.name.localeCompare(b.name,"fr"));
-        return <li key={pole} className="grid min-w-0 gap-1.5 py-3">
+        return <li key={pole} className="grid min-w-0 items-baseline gap-1.5 py-3 sm:grid-cols-[12rem_minmax(0,1fr)]">
           <h3 className="text-sm">{pole}</h3>
           {assigned.length?<ul className="grid gap-2">
-            {assigned.map(row=><li key={row.member_id} className="flex min-w-0 items-start justify-between gap-3">
+            {assigned.map(row=><li key={row.member_id} className="flex min-w-0 flex-wrap items-baseline gap-x-2">
               <span className="min-w-0 wrap-anywhere">{row.name}</span>
-              <Badge variant={row.role==="Membre"?"outline":"secondary"} className="shrink-0">{row.role}</Badge>
+              <span className="text-sm text-muted-foreground">{row.role}</span>
             </li>)}
           </ul>:<p className="footnote">{pole==="Événements"?"Coordination tournante":"À pourvoir"}</p>}
         </li>;

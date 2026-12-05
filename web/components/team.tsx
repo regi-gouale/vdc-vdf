@@ -91,15 +91,15 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
       <h1>Équipe</h1>
       {!!member.director&&<Button ref={inviteTrigger} className="min-h-11" onClick={()=>void setPanel("inviter")}><IconUserPlus aria-hidden/> Inviter un membre</Button>}
     </header>
-    <div className="grid min-w-0 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(14rem,17rem)]">
+    <div className="grid w-full max-w-4xl min-w-0 items-start gap-8">
       <Tabs value={view} onValueChange={value=>void setView(value==="organigramme"?value:"membres")}>
         <TabsList aria-label="Vue de l’équipe" variant="line" className="w-full justify-start border-b border-border p-0 pb-1">
           <TabsTrigger value="membres" className="min-h-11 flex-none px-3">Membres</TabsTrigger>
           <TabsTrigger value="organigramme" className="min-h-11 flex-none px-3">Organigramme</TabsTrigger>
         </TabsList>
         <TabsContent value="membres" keepMounted className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-muted-foreground">{people.length} {people.length===1?"membre":"membres"}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            {people.length>1&&<p className="mr-auto text-sm text-muted-foreground">{people.length} membres</p>}
             <Button variant="ghost" className="min-h-11 px-2" onClick={()=>void setPanel("photo")}><IconCamera aria-hidden/> Ma photo</Button>
           </div>
           <TeamRoster people={people} choose={(id,button)=>{
@@ -113,7 +113,7 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
           <TeamOrganization people={people} assignments={data.assignments}/>
         </TabsContent>
       </Tabs>
-      <aside aria-labelledby="team-birthdays-title" className="grid min-w-0 gap-3 border-t border-border pt-5 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-2">
+      <aside aria-labelledby="team-birthdays-title" className="grid min-w-0 gap-3 border-t border-border pt-5">
         <h2 id="team-birthdays-title">Anniversaires à venir</h2>
         {!!data.birthdays.length&&<p className="footnote">Aujourd’hui et les 29 prochains jours</p>}
         <BirthdayList birthdays={data.birthdays} highlightToday/>

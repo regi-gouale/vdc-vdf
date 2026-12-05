@@ -15,14 +15,15 @@ export function TeamRoster({people,assignments=[],choose}:{
   choose:(id:number,trigger:HTMLButtonElement)=>void;
 }){
   const [search,setSearch]=useState("");
-  const query=foldName(search);
+  const searchable=people.length>1;
+  const query=searchable?foldName(search):"";
   const matches=people.filter(person=>foldName(person.name).includes(query));
   return <div className="grid gap-2">
-    <InputGroup className="min-h-11">
+    {searchable&&<InputGroup className="min-h-11">
       <InputGroupAddon><IconSearch aria-hidden/></InputGroupAddon>
       <InputGroupInput type="search" aria-label="Rechercher un membre" placeholder="Rechercher un membre"
         className="placeholder:text-foreground/80" maxLength={120} value={search} onChange={event=>setSearch(event.target.value)}/>
-    </InputGroup>
+    </InputGroup>}
     {matches.length?<ul className="divide-y divide-border">
       {matches.map(person=>{
         const leadership=person.director?"Responsable":person.deputy?"Adjoint":"";
