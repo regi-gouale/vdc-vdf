@@ -1,8 +1,9 @@
 "use client";
+import {foldName} from "@/lib/couple-directory";
 import {MarriageEmpty} from "./marriage-empty";
 import {Checkbox} from "./ui/checkbox";
 import {useEffect,useLayoutEffect,useState} from "react";
-import {IconUsers,IconExternalLink,IconCheck,IconChevronRight,IconCircleDot,IconArrowRight,IconSearch} from "@tabler/icons-react";
+import {IconUsers,IconExternalLink,IconCheck,IconCircleDot,IconArrowRight,IconSearch} from "@tabler/icons-react";
 import Link from "next/link";
 import {parseAsString,parseAsStringEnum,useQueryState,useQueryStates} from "nuqs";
 import {createStore,useStore} from "zustand";
@@ -22,6 +23,8 @@ import {Button,buttonVariants} from "./ui/button";
 import {Input} from "./ui/input";
 import {Card} from "./ui/card";
 const programs={fiances:"EP1MR · Fiancés",regularisation:"EP1MT · Régularisation"};
+const parcoursQuery=parseAsStringEnum<MarriageKind>(["fiances","regularisation"]);
+const parcoursCodes={fiances:"EP1MR",regularisation:"EP1MT"} as const;
 const endpoint=(kind:MarriageKind)=>"/mariage/"+kind;
 
 const marriageTab=z.enum(["couples","preparation","formation"]);
@@ -99,6 +102,7 @@ export function Marriage({member,cases,register,refresh}:{member:Member;cases:Do
 
   const {tab,selectTab,formation,selectFormation,session}=useMarriageTab();
   const [selected,select]=useQueryState("couple");
+  const [parcours,setParcours]=useQueryState("parcours",parcoursQuery);
   const [search,setSearch]=useState("");
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
@@ -115,7 +119,10 @@ export function Marriage({member,cases,register,refresh}:{member:Member;cases:Do
     api<typeof catalogue>("/mariage/session?catalogue=1").then(rows=>{if(live)setCatalogue(rows);}).catch(e=>{if(live)setError(e.message);});
     return()=>{live=false;};
   },[tab,reload]);
-  const couples=cases.filter((r):r is DossierRow&{kind:MarriageKind}=>r.kind!=="enfants"&&(!formation||r.formation===formation)&&r.title.toLocaleLowerCase("fr").includes(search.toLocaleLowerCase("fr").trim()));
+  const query=foldName(search);
+  const couples=cases.filter((r):r is DossierRow&{kind:MarriageKind}=>r.kind!=="enfants"
+    &&(!formation||r.formation===formation)&&(!parcours||r.kind===parcours)
+    &&foldName(r.title+" "+programs[r.kind]).includes(query));
   const row=couples.find(r=>r.id===selected)??couples[0];
   const nodes=row&&flows?.[row.kind].nodes;
   const status=nodes?.find(n=>n.id===row.marriage_status);
@@ -141,12 +148,19 @@ export function Marriage({member,cases,register,refresh}:{member:Member;cases:Do
       <section aria-label="Couples" className="min-w-0 rounded-xl border bg-card p-2">
     <div className="mx-1 mb-3 min-w-0"><Field label="Formation"><FormSelect value={formation??""} onValueChange={value=>selectFormation(value||null)}
       options={[{value:"",label:"Toutes les formations"},...Array.from(new Set([...formations,...(formation?[formation]:[])])).map(name=>({value:name,label:name}))]}/></Field></div>
+      <div role="group" aria-label="Filtrer par parcours" className="mx-1 mb-2 grid grid-cols-3 rounded-lg bg-muted p-1">
+        {([null,"fiances","regularisation"] as const).map(kind=><Button key={kind??"tous"} size="sm"
+          variant="ghost" className="min-w-0 rounded-md px-1 text-muted-foreground aria-pressed:bg-background aria-pressed:font-semibold aria-pressed:text-foreground" aria-pressed={parcours===kind}
+          aria-label={kind?programs[kind]:"Tous les parcours"} onClick={()=>void setParcours(kind)}>
+          {kind?parcoursCodes[kind]:"Tous"}</Button>)}
+      </div>
       <div className="relative m-1 mb-2"><IconSearch size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"/>
-      <Input type="search" className="pl-9" aria-label="Rechercher un couple" placeholder="Rechercher un couple…" value={search} onChange={e=>setSearch(e.target.value)}/></div>
-      <div className="max-h-64 overflow-auto md:max-h-[68vh]">{couples.map(r=><button key={r.id} aria-pressed={row.id===r.id} className="flex w-full items-center gap-3 border-b px-3 py-3 text-left hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary last:border-b-0 aria-pressed:rounded-lg aria-pressed:bg-primary/10" onClick={()=>void select(r.id)}>
-        <span className="min-w-0 flex-1"><strong className="block break-words">{r.title}</strong><small className="text-muted-foreground">{programs[r.kind]}</small></span>{row.id===r.id?<span className="couple-rings" aria-hidden="true"/>:<IconChevronRight aria-hidden="true" size={16} className="w-7 shrink-0 text-muted-foreground"/>}</button>)}</div></section>
-      {!row&&!error&&<MarriageEmpty icon={search.trim()?<IconSearch/>:<IconUsers/>} title={search.trim()?"Aucun couple trouvé":"Aucun couple inscrit à cette formation"} description={search.trim()?"Essayez un autre nom ou effacez votre recherche.":"Les inscriptions à cette formation apparaîtront ici."}>
-        {search.trim()?<Button variant="outline" onClick={()=>setSearch("")}>Effacer la recherche</Button>:<Button variant="outline" onClick={()=>selectFormation(null)}>Voir toutes les formations</Button>}
+      <Input type="search" className="pl-9" aria-label="Rechercher un couple" placeholder="Nom du couple ou parcours…" value={search} onChange={e=>setSearch(e.target.value)}/></div>
+      <div className="max-h-64 overflow-auto md:max-h-[68vh]">{couples.map(r=><button key={r.id} aria-pressed={row.id===r.id} className="flex min-h-11 w-full items-center gap-3 border-b px-3 py-3 text-left hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary last:border-b-0 aria-pressed:rounded-lg aria-pressed:bg-primary/10" onClick={()=>void select(r.id)}>
+        <span className="min-w-0 flex-1"><strong className="block break-words">{r.title}</strong>{!parcours&&<small className={r.kind==="fiances"?"text-pink-900 dark:text-pink-200":"text-sky-900 dark:text-sky-200"}>{programs[r.kind]}</small>}</span>
+        {row.id===r.id&&<span className="couple-rings" aria-hidden="true"/>}</button>)}</div></section>
+      {!row&&!error&&<MarriageEmpty icon={search.trim()?<IconSearch/>:<IconUsers/>} title={search.trim()?"Aucun couple trouvé":parcours?"Aucun couple en "+programs[parcours]:"Aucun couple inscrit à cette formation"} description={search.trim()?"Essayez un autre nom ou effacez votre recherche.":parcours?"Affichez les deux parcours pour élargir la liste.":"Les inscriptions à cette formation apparaîtront ici."}>
+        {search.trim()?<Button variant="outline" onClick={()=>setSearch("")}>Effacer la recherche</Button>:parcours?<Button variant="outline" onClick={()=>void setParcours(null)}>Voir les deux parcours</Button>:<Button variant="outline" onClick={()=>selectFormation(null)}>Voir toutes les formations</Button>}
       </MarriageEmpty>}
       {row&&<section className="min-w-0 rounded-xl border bg-card p-4 sm:p-5"><header className="grid gap-2 border-b pb-4 sm:flex sm:items-start sm:justify-between sm:gap-4">
         <div className="min-w-0 flex-1"><h2 className="text-xl font-bold">{row.title}</h2><p className="mt-1 text-sm text-muted-foreground">{programs[row.kind]}{!formation&&row.formation&&" · "+row.formation} · Référent : {row.ref_name}</p></div>
