@@ -79,7 +79,7 @@ export function OrganizationEditor({people,assignments,saved}:OrganizationProps&
         [selected.id]:{...previous[selected.id],[pole]:role},
       }))}>
       <Button ref={back} type="button" variant="link" className="min-h-11 w-fit px-0" onClick={()=>setTarget(undefined)}>
-        <IconArrowLeft aria-hidden/> Retour aux membres
+        <IconArrowLeft aria-hidden/> Choisir un autre membre
       </Button>
       <h3 className="wrap-anywhere">{selected.name}</h3>
     </MemberRolesForm>}

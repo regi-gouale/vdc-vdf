@@ -507,7 +507,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     await findMember.fill("evenements");
     const candidate=editor.getByRole("button",{name:/^Événements/});
     await candidate.tap();
-    const returnToMembers=editor.getByRole("button",{name:"Retour aux membres",exact:true});
+    const returnToMembers=editor.getByRole("button",{name:"Choisir un autre membre",exact:true});
     await returnToMembers.waitFor();
     assert.deepEqual(await returnToMembers.evaluate(button=>({
       focused:document.activeElement===button,
