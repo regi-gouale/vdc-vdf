@@ -875,7 +875,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     await accountSheet.getByRole("button",{name:"Créer le compte",exact:true}).click();
     await toast(admin,"Compte collaborateur créé.").waitFor();
 
-    await admin.getByRole("button",{name:/^Droits des collaborateurs/}).click();
+    await admin.getByRole("button",{name:/^Décisions pastorales/}).click();
     const permissions=admin.getByRole("dialog",{name:"Droits des collaborateurs"});
     await audit(admin,"23-habilitations-sans-selection");
     await permissions.getByRole("combobox",{name:"Collaborateur"}).click();
@@ -957,7 +957,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     const changePassword=collaborator.getByRole("button",{name:"Changer le mot de passe",exact:true});
     await changePassword.waitFor();
     assert.equal(await collaborator.getByRole("button",{name:"Créer un compte",exact:true}).count(),0);
-    assert.equal(await collaborator.getByRole("button",{name:/^Droits des collaborateurs/}).count(),0);
+    assert.equal(await collaborator.getByRole("button",{name:/^Décisions pastorales/}).count(),0);
     await audit(collaborator,"24-parametres-collaborateur-mobile");
     const changePhoto=collaborator.getByRole("button",{name:/^Photo de profil/});
     assert.equal(await changePhoto.count(),0);
@@ -971,7 +971,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     const profilePhoto=collaborator.getByRole("dialog",{name:"Photo de profil",exact:true});
     await profilePhoto.getByLabel("Choisir une photo").setInputFiles(file);
     await profilePhoto.getByRole("button",{name:"Enregistrer la photo"}).click();
-    await changePhoto.getByText("Photo ajoutée",{exact:true}).waitFor();
+    await changePhoto.locator("img").waitFor();
     assert.equal(new URL(collaborator.url()).pathname,"/parametres/");
     const birthdaySetting=collaborator.getByRole("button",{name:/^Mon anniversaire/});
     await birthdaySetting.click();

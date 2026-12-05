@@ -88,9 +88,9 @@ export function MarriageSettings(){
   async function open(kind:MarriageKind){
     try{setError("");setEditor({kind,workflow:await api<Workflow>(endpoint(kind))});}catch(e){setError((e as Error).message);}
   }
-  return <Card className="panel"><h2>Parcours de mariage</h2><p>Définissez les statuts et les transitions autorisées pour chaque parcours.</p>
-    <div className="actions">{(["fiances","regularisation"] as const).map(kind=><Button variant="outline" key={kind} onClick={()=>void open(kind)}>{programs[kind]}</Button>)}</div>
-    <ErrorNotice error={error}/>{editor&&<FlowEditor {...editor} close={()=>setEditor(undefined)} saved={()=>setEditor(undefined)}/>}</Card>;
+  return <section aria-labelledby="marriage-settings-title" className="grid w-full max-w-3xl gap-2.5"><h2 id="marriage-settings-title" className="text-base">Parcours de mariage</h2>
+    <div className="flex flex-wrap gap-2">{(["fiances","regularisation"] as const).map(kind=><Button aria-haspopup="dialog" className="min-h-11" variant="outline" key={kind} onClick={()=>void open(kind)}>{programs[kind]}</Button>)}</div>
+    <ErrorNotice error={error}/>{editor&&<FlowEditor {...editor} close={()=>setEditor(undefined)} saved={()=>setEditor(undefined)}/>}</section>;
 }
 
 export function Marriage({member,cases,register,refresh}:{member:Member;cases:DossierRow[];register:(kind:Kind)=>void;refresh:()=>Promise<void>}){

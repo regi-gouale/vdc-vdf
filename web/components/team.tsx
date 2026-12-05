@@ -11,7 +11,6 @@ import {DataForm,Field,FormSelect,text} from "./forms";
 import {Checkbox} from "./ui/checkbox";
 import {notifySuccess} from "./ui/toast";
 import {Button} from "./ui/button";
-import {Card} from "./ui/card";
 import {Tabs,TabsContent,TabsList,TabsTrigger} from "./ui/tabs";
 import {EditorDialog} from "./editor-dialog";
 import {CollaboratorAccountDialog,InviteMemberDialog,PasswordChangeDialog,ProfileNameDialog,TeamPermissionsDialog,teamAccountLabel} from "./account-settings";
@@ -191,17 +190,17 @@ export function TeamSettings({data,member,refresh,permissions}:{permissions:Perm
     <h1>Paramètres</h1>
     <SettingsGroup title="Mon compte">
       {canEditSettings&&row("nom","Modifier mon nom",<IconUser/>,member.name)}
-      {canEditPhoto&&row("photo","Photo de profil",<MemberAvatar person={profile} className="size-6"/>,profile.photo_version?"Photo ajoutée":"Aucune photo")}
+      {canEditPhoto&&row("photo","Photo de profil",<MemberAvatar person={profile} className="size-6"/>,profile.photo_version?undefined:"Aucune photo")}
       {canEditSettings&&row("anniversaire","Mon anniversaire",<IconCake/>,birthday?`${birthday} · ${member.show_birthday?"Partagé":"Privé"}`:"À renseigner")}
       {canEditSettings&&row("mot-de-passe","Changer le mot de passe",<IconLock/>)}
     </SettingsGroup>
     {!!member.director&&<SettingsGroup title="Administration de l’équipe">
       {row("reception","Réception des inscriptions",<IconInbox/>,`${openForms}/3 formulaires ouverts`)}
       {row("compte","Créer un compte",<IconUserPlus/>)}
-      {row("habilitation","Droits des collaborateurs",<IconShieldCheck/>,pastoralCount
-        ?`${pastoralCount} ${pastoralCount===1?"compte habilité":"comptes habilités"} aux décisions pastorales`:"Aucun droit pastoral attribué")}
+      {row("habilitation","Décisions pastorales",<IconShieldCheck/>,pastoralCount
+        ?`${pastoralCount} ${pastoralCount===1?"compte habilité":"comptes habilités"}`:"Aucun compte habilité")}
       {row("delegation","Adjoint et délégation",<IconSitemap/>,deputy
-        ?`${deputy.name} · ${data.config?.delegate?"Organigramme délégué":"Lecture seule"}`:"Aucun adjoint désigné")}
+        ?`${deputy.name} · ${data.config?.delegate?"Organigramme délégué":"Lecture seule"}`:"Aucun adjoint")}
     </SettingsGroup>}
     {panel==="nom"&&<ProfileNameDialog name={member.name} close={close} saved={()=>finish("Nom modifié.")}/>}
     {panel==="photo"&&<EditorDialog title="Photo de profil" description="Mon compte" close={close}>
@@ -223,9 +222,7 @@ function SettingsGroup({title,children}:{title:string;children:ReactNode}){
   const id=useId();
   return <section className="grid min-w-0 gap-2.5" aria-labelledby={id}>
     <h2 id={id} className="text-base">{title}</h2>
-    <Card className="gap-0 rounded-2xl border border-border p-1 shadow-none ring-0">
-      <ul className="divide-y divide-border">{children}</ul>
-    </Card>
+    <ul className="divide-y divide-border border-y border-border">{children}</ul>
   </section>;
 }
 
@@ -234,8 +231,8 @@ function SettingsRow({title,value,icon,open}:{
 }){
   return <li className="min-w-0">
     <Button type="button" variant="ghost" aria-haspopup="dialog"
-      className="h-auto min-h-13 w-full justify-start gap-2.5 rounded-lg px-2.5 py-2 text-left focus-visible:ring-inset sm:gap-3 sm:px-3" onClick={open}>
-      <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">{icon}</span>
+      className="h-auto min-h-12 w-full justify-start gap-2.5 rounded-lg px-2.5 py-2 text-left focus-visible:ring-inset sm:gap-3 sm:px-3" onClick={open}>
+      <span aria-hidden className="grid size-6 shrink-0 place-items-center text-muted-foreground">{icon}</span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
         <span className="font-medium">{title}</span>
         {value&&<span data-slot="setting-description"
