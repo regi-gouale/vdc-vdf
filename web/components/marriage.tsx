@@ -3,7 +3,7 @@ import {foldName} from "@/lib/couple-directory";
 import {MarriageEmpty} from "./marriage-empty";
 import {Checkbox} from "./ui/checkbox";
 import {useEffect,useLayoutEffect,useState} from "react";
-import {IconUsers,IconExternalLink,IconCheck,IconCircleDot,IconArrowRight,IconSearch} from "@tabler/icons-react";
+import {IconChevronDown,IconUsers,IconExternalLink,IconCheck,IconCircleDot,IconArrowRight,IconSearch} from "@tabler/icons-react";
 import Link from "next/link";
 import {parseAsString,parseAsStringEnum,useQueryState,useQueryStates} from "nuqs";
 import {createStore,useStore} from "zustand";
@@ -20,6 +20,7 @@ import {EditorDialog} from "./editor-dialog";
 import {casePath,DataForm,ErrorNotice,Field,FormSelect} from "./forms";
 import {CoupleIntakeMenu} from "./workspace";
 import {Button,buttonVariants} from "./ui/button";
+import {DropdownMenu,DropdownMenuTrigger,DropdownMenuContent,DropdownMenuItem} from "./ui/dropdown-menu";
 import {Input} from "./ui/input";
 import {Card} from "./ui/card";
 const programs={fiances:"EP1MR · Fiancés",regularisation:"EP1MT · Régularisation"};
@@ -82,22 +83,12 @@ function FlowEditor({workflow,kind,close,saved}:{workflow:Workflow;kind:Marriage
   </EditorDialog>;
 }
 
-export function MarriageSettings(){
-  const [editor,setEditor]=useState<{kind:MarriageKind;workflow:Workflow}>();
-  const [error,setError]=useState("");
-  async function open(kind:MarriageKind){
-    try{setError("");setEditor({kind,workflow:await api<Workflow>(endpoint(kind))});}catch(e){setError((e as Error).message);}
-  }
-  return <section aria-labelledby="marriage-settings-title" className="grid w-full max-w-3xl gap-2.5"><h2 id="marriage-settings-title" className="text-base">Parcours de mariage</h2>
-    <div className="flex flex-wrap gap-2">{(["fiances","regularisation"] as const).map(kind=><Button aria-haspopup="dialog" className="min-h-11" variant="outline" key={kind} onClick={()=>void open(kind)}>{programs[kind]}</Button>)}</div>
-    <ErrorNotice error={error}/>{editor&&<FlowEditor {...editor} close={()=>setEditor(undefined)} saved={()=>setEditor(undefined)}/>}</section>;
-}
-
 export function Marriage({member,cases,register,refresh}:{member:Member;cases:DossierRow[];register:(kind:Kind)=>void;refresh:()=>Promise<void>}){
   const [loadedCatalogue,setCatalogue]=useState<Pick<Training,"name"|"audience">[]>();
   const catalogue=loadedCatalogue??[];
   const formations=catalogue.map(f=>f.name);
   const [attach,setAttach]=useState<DossierRow>();
+  const [editing,setEditing]=useState<MarriageKind>();
   const [flows,setFlows]=useState<Record<MarriageKind,Workflow>>();
 
   const {tab,selectTab,formation,selectFormation,session}=useMarriageTab();
@@ -140,8 +131,17 @@ export function Marriage({member,cases,register,refresh}:{member:Member;cases:Do
     try{await api("/mariage/dossier/"+row.id,{revision:row.revision,...payload});await refresh();}
     catch(e){setError((e as Error).message);}finally{setBusy(false);}
   }
-  return <><header className="page-heading"><h1>Mariage</h1><div className="actions">
+  return <><header className="page-heading"><h1>Mariage</h1><div className="flex flex-wrap items-center gap-2">
+    {!!member.director&&<DropdownMenu>
+      <DropdownMenuTrigger disabled={!flows} render={<Button variant="outline"/>}>Configurer les parcours <IconChevronDown data-icon="inline-end" aria-hidden/></DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        <DropdownMenuItem onClick={()=>setEditing("fiances")}>Fiancés</DropdownMenuItem>
+        <DropdownMenuItem onClick={()=>setEditing("regularisation")}>Régularisation</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>}
     <CoupleIntakeMenu register={register} label="Nouveau dossier"/></div></header>
+    {!!member.director&&flows&&editing&&<FlowEditor kind={editing} workflow={flows[editing]}
+      close={()=>setEditing(undefined)} saved={flow=>setFlows({...flows,[editing]:flow})}/>}
     <Tabs value={tab} onValueChange={selectTab}><TabsList className="h-auto max-w-full flex-wrap justify-start gap-y-2 [&>button]:flex-none" variant="line" aria-label="Activité mariage"><TabsTrigger value="couples">Suivi des couples</TabsTrigger><TabsTrigger value="preparation">Préparation de la formation</TabsTrigger><TabsTrigger value="formation">Session de formation</TabsTrigger></TabsList>
     <TabsContent value="preparation"><TrainingPreparation selected={formation} setSelected={selectFormation}/></TabsContent><TabsContent value="formation"><MarriageSession openPreparation={()=>selectTab("preparation")} formation={formation} session={session} selectFormation={selectFormation}/></TabsContent><TabsContent value="couples">
     {error&&<div><ErrorNotice error={error}/><Button variant="outline" onClick={()=>{setError("");setReload(v=>v+1);void refresh().catch(e=>setError(e.message));}}>Recharger le suivi</Button></div>}

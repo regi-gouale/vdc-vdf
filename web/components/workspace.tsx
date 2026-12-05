@@ -13,7 +13,7 @@ import {cn} from "@/lib/utils";
 import {returnPath} from "@/lib/return-path";
 import type {Birthday,Ceremony,DossierRow,Member,TeamPerson,Settings} from "@/lib/types";
 import {Application,casePath,coupleSlug,DataForm,ErrorNotice,Field,fieldPath,FormSelect,text} from "./forms";
-import {Marriage,MarriageSettings} from "./marriage";
+import {Marriage} from "./marriage";
 import {CaseScreen} from "./case-screen";
 import {FormCatalog} from "./form-catalog";
 import {Children} from "./children";
@@ -166,7 +166,7 @@ function Internal({page,slug}:{page:string;slug?:string}){
       pole==="equipe"&&!permissions.includes("teamShortcut")?<Card className="panel"><h1>Vie du département</h1><h2>Anniversaires à venir</h2><BirthdayList birthdays={team.birthdays}/></Card>:
       page==="equipe"||pole==="equipe"?<Team canEditPhoto={permissions.includes("photoShortcut")} data={team} member={member} refresh={refresh}/>:
       page==="formulaires"||pole==="formulaires"?<FormCatalog team={team} refresh={refresh}/>:
-      page==="parametres"?<><TeamSettings permissions={permissions} data={team} member={member} refresh={refresh}/>{!!member.director&&<MarriageSettings/>}</>:
+      page==="parametres"?<TeamSettings permissions={permissions} data={team} member={member} refresh={refresh}/>:
       <CaseScreen id={currentCase??null} key={currentCase} people={team.people} field={page==="jour-j"}/>}
     </div></SidebarInset>
   </SidebarProvider>;
