@@ -3,12 +3,12 @@
 import {sections,type Permission} from "@/lib/workspace-access";
 import Link from "next/link";
 import {
-  IconBuildingCommunity, IconCalendarEvent, IconCamera, IconChevronUp, IconForms,
+  IconBuildingCommunity, IconCalendarEvent, IconChevronUp, IconForms,
   IconHeartHandshake, IconHearts, IconLayoutDashboard, IconLogout, IconMessages,
   IconSettings, IconSpeakerphone, IconUsersGroup, IconX,
 } from "@tabler/icons-react";
 import {MemberAvatar} from "@/components/member-avatar";
-import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
+import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger} from "@/components/ui/dropdown-menu";
 
 import {directoryPath} from "@/lib/couple-directory";
 import type {TeamPerson} from "@/lib/types";
@@ -80,11 +80,11 @@ export function AppSidebar({page, person, logout, access}: {access:Permission[];
             <MemberAvatar person={person} size="sm"/>
             <span className="truncate font-medium">{person.name}</span><IconChevronUp aria-hidden className="ml-auto"/>
           </DropdownMenuTrigger>
-          <DropdownMenuContent side="top" align="start" className="min-w-44">
+          <DropdownMenuContent side="top" align="start" className="min-w-48 rounded-xl shadow-sm [&_[role=menuitem]]:min-h-11 md:[&_[role=menuitem]]:min-h-9">
             {access.includes("formsShortcut")&&<DropdownMenuItem render={<Link href="/formulaires/"/>} onClick={()=>setOpenMobile(false)}><IconForms/> Formulaires</DropdownMenuItem>}
             {access.includes("teamShortcut")&&<DropdownMenuItem render={<Link href="/equipe/"/>} onClick={()=>setOpenMobile(false)}><IconUsersGroup/> Équipe</DropdownMenuItem>}
-            {access.includes("settingsShortcut")&&<DropdownMenuItem render={<Link href="/parametres/"/>} onClick={()=>setOpenMobile(false)}><IconSettings/> Paramètres</DropdownMenuItem>}
-            {access.includes("photoShortcut")&&<DropdownMenuItem render={<Link href="/ma-photo/"/>} onClick={()=>setOpenMobile(false)}><IconCamera/> Ma photo</DropdownMenuItem>}
+            {(access.includes("settingsShortcut")||access.includes("photoShortcut"))&&<DropdownMenuItem render={<Link href="/parametres/"/>} onClick={()=>setOpenMobile(false)}><IconSettings/> Paramètres</DropdownMenuItem>}
+            {access.some(permission=>permission.endsWith("Shortcut"))&&<DropdownMenuSeparator/>}
             <DropdownMenuItem onClick={logout}><IconLogout/> Se déconnecter</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

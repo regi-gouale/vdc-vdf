@@ -32,7 +32,6 @@ import {Separator} from "./ui/separator";
 import {SidebarInset, SidebarProvider, SidebarTrigger} from "./ui/sidebar";
 import {Skeleton} from "./ui/skeleton";
 import {Table as UiTable, TableBody, TableCell, TableHead, TableHeader, TableRow} from "./ui/table";
-import {ProfilePhotoEditor} from "./profile-photo-editor";
 import {AppSidebar,workspaceLabels} from "./app-sidebar";
 
 export type TeamData={people:TeamPerson[];assignments:{member_id:number;name:string;pole:string;role:string}[];
@@ -136,7 +135,7 @@ function Internal({page,slug}:{page:string;slug?:string}){
   </div>:<div role="status" aria-label="Chargement de l’espace équipe" className="space-y-4 p-6"><Skeleton className="h-10 w-44"/><Skeleton className="h-48 w-full"/></div>}</PublicShell>;
   const {member,cases,team,access,permissions}=space;
   const pole=page==="admin-com"?"formulaires":page==="departement"?"equipe":undefined;
-  const required:Permission|undefined=pole??({formulaires:"formsShortcut",equipe:"teamShortcut",parametres:"settingsShortcut","ma-photo":"photoShortcut",home:"home"} as Record<string,Permission>)[page]??(page in sections?page as Section:undefined);
+  const required:Permission|undefined=pole??({formulaires:"formsShortcut",equipe:"teamShortcut",parametres:permissions.includes("photoShortcut")?"photoShortcut":"settingsShortcut",home:"home"} as Record<string,Permission>)[page]??(page in sections?page as Section:undefined);
   const active=pole??(page==="jour-j"||page==="dossiers"? cases.find(row=>row.id===currentCase)?.kind==="enfants"?"enfants":"couples":page);
   const logout=async()=>{await authClient.signOut();router.replace("/connexion/");};
   const register=(kind:Kind)=>void setApplication(kind);
@@ -149,7 +148,7 @@ function Internal({page,slug}:{page:string;slug?:string}){
         <Breadcrumb><BreadcrumbList>
           <BreadcrumbItem className="hidden sm:inline-flex">Espace de travail</BreadcrumbItem>
           <BreadcrumbSeparator className="hidden sm:block"/>
-          <BreadcrumbItem><BreadcrumbPage>{({formulaires:"Formulaires",equipe:"Équipe","ma-photo":"Ma photo"} as Record<string,string>)[page]||workspaceLabels[pole??page]||"VDC / VDF"}</BreadcrumbPage></BreadcrumbItem>
+          <BreadcrumbItem><BreadcrumbPage>{({formulaires:"Formulaires",equipe:"Équipe","ma-photo":"Photo de profil"} as Record<string,string>)[page]||workspaceLabels[pole??page]||"VDC / VDF"}</BreadcrumbPage></BreadcrumbItem>
         </BreadcrumbList></Breadcrumb>
       </header>
       <div className="workspace-content">
@@ -163,12 +162,11 @@ function Internal({page,slug}:{page:string;slug?:string}){
       page==="couples"?<Marriage member={member} cases={cases} refresh={refresh} register={register}/>:
       page==="repertoire-couples"?<CoupleDirectory/>:
       page==="enfants"?<Children cases={cases} team={team} member={member} refresh={refresh} register={id=>{void setCeremony(id);register("enfants");}}/>:
-      page==="ma-photo"?<Card className="panel"><h1>Ma photo</h1><ProfilePhotoEditor person={team.people.find(person=>person.id===member.id)!} saved={async message=>{await refresh();notifySuccess(message);}}/></Card>:
       pole==="formulaires"&&!permissions.includes("formsShortcut")?<Card className="panel"><h1>Admin et Com</h1><p>Formulaires ouverts aux inscriptions · {space.openFormCount}</p></Card>:
       pole==="equipe"&&!permissions.includes("teamShortcut")?<Card className="panel"><h1>Vie du département</h1><h2>Anniversaires à venir</h2><BirthdayList birthdays={team.birthdays}/></Card>:
-      page==="equipe"||pole==="equipe"?<Team data={team} member={member} refresh={refresh}/>:
+      page==="equipe"||pole==="equipe"?<Team canEditPhoto={permissions.includes("photoShortcut")} data={team} member={member} refresh={refresh}/>:
       page==="formulaires"||pole==="formulaires"?<FormCatalog team={team} refresh={refresh}/>:
-      page==="parametres"?<><TeamSettings data={team} member={member} refresh={refresh}/>{!!member.director&&<MarriageSettings/>}</>:
+      page==="parametres"?<><TeamSettings permissions={permissions} data={team} member={member} refresh={refresh}/>{!!member.director&&<MarriageSettings/>}</>:
       <CaseScreen id={currentCase??null} key={currentCase} people={team.people} field={page==="jour-j"}/>}
     </div></SidebarInset>
   </SidebarProvider>;

@@ -16,7 +16,7 @@ export function caseSection(kind:string):Section{
 export const permissionLabels = {
   home:"Tableau de bord", couples:"Mariage", "repertoire-couples":"Vie de couple",
   formulaires:"Admin et Com", enfants:"Evènements", equipe:"Vie du département",
-  formsShortcut:"Formulaires", teamShortcut:"Équipe", settingsShortcut:"Paramètres", photoShortcut:"Ma photo",
+  formsShortcut:"Formulaires", teamShortcut:"Équipe", settingsShortcut:"Paramètres", photoShortcut:"Photo de profil",
 } as const;
 export type Permission = keyof typeof permissionLabels;
 export const permissionKeys=Object.keys(permissionLabels) as Permission[];

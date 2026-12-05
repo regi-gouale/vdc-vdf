@@ -94,6 +94,7 @@ export async function handleBusiness(req:Request,parts:string[]){
     }
     if(parts[0]==="equipe"&&parts[1]==="photo"){
       if(parts.length===2&&post){
+        if(!permissions.includes("photoShortcut"))throw forbidden();
         await updateProfilePhoto(db,current.id,await jsonBody(req));
         return respond({ok:true});
       }

@@ -4,7 +4,7 @@ import {parseAsStringEnum,useQueryState} from "nuqs";
 import {IconCake,IconCamera,IconChevronRight,IconInbox,IconLock,IconShieldCheck,IconSitemap,IconUser,IconUserPlus} from "@tabler/icons-react";
 import {addMonths,format,getDaysInMonth,isValid,parse} from "date-fns";
 import {fr} from "date-fns/locale/fr";
-import {permissionKeys,permissionLabels} from "@/lib/workspace-access";
+import {permissionKeys,permissionLabels,type Permission} from "@/lib/workspace-access";
 import {api} from "@/lib/api";
 import type {Member} from "@/lib/types";
 import {DataForm,Field,FormSelect,text} from "./forms";
@@ -64,7 +64,7 @@ function BirthdayEditor({member,saved}:{member:Member;saved:()=>Promise<void>}){
   </DataForm>;
 }
 
-export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:()=>Promise<void>}){
+export function Team({data,member,refresh,canEditPhoto}:{canEditPhoto:boolean;data:TeamData;member:Member;refresh:()=>Promise<void>}){
   const [panel,setPanel]=useQueryState("ouvrir",parseAsStringEnum<Panel>(["anniversaire","organigramme","photo","inviter",...administrationPanels]));
   const [view,setView]=useQueryState("vue",parseAsStringEnum([...teamViews]).withDefault("membres"));
   const [selectedMember,setSelectedMember]=useState<number>();
@@ -84,7 +84,7 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
     await setPanel(null);
     notifySuccess(status);
   };
-  const visible=panel==="photo"&&profile||panel==="anniversaire"||panel==="organigramme"&&data.manage;
+  const visible=panel==="photo"&&canEditPhoto&&profile||panel==="anniversaire"||panel==="organigramme"&&data.manage;
   const heading=panel==="photo"?"Ma photo":panel==="anniversaire"?"Mon anniversaire":"Modifier l’organigramme";
   return <div data-page="team" className="grid w-full min-w-0 gap-6 sm:gap-8">
     <header className="page-heading">
@@ -100,7 +100,7 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
         <TabsContent value="membres" keepMounted className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             {people.length>1&&<p className="mr-auto text-sm text-muted-foreground">{people.length} membres</p>}
-            <Button variant="ghost" className="min-h-11 px-2" onClick={()=>void setPanel("photo")}><IconCamera aria-hidden/> Ma photo</Button>
+            {canEditPhoto&&<Button variant="ghost" className="min-h-11 px-2" onClick={()=>void setPanel("photo")}><IconCamera aria-hidden/> Ma photo</Button>}
           </div>
           <TeamRoster people={people} choose={(id,button)=>{
             memberTrigger.current=button;
@@ -139,7 +139,7 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
           await api("/equipe/permissions",{target:selectedPerson.id,permissions:permissionKeys.filter(key=>form.has(key))});
           await finish("Accès enregistrés.");closeMember();
         }}>
-          {["Menus de l’espace de travail","Raccourcis du compte"].map((legend,index)=><fieldset key={legend} className="grid gap-2">
+          {["Menus de l’espace de travail","Accès du compte"].map((legend,index)=><fieldset key={legend} className="grid gap-2">
             <legend className="mb-2 font-semibold">{legend}</legend>
             {permissionKeys.filter(key=>Number(key.endsWith("Shortcut"))===index).map(key=><label key={key} className="flex items-center gap-2">
               <input type="checkbox" name={key} defaultChecked={selectedPerson.permissions?.includes(key)}/>{permissionLabels[key]}
@@ -167,8 +167,11 @@ export function Team({data,member,refresh}:{data:TeamData;member:Member;refresh:
   </div>;
 }
 
-export function TeamSettings({data,member,refresh}:{data:TeamData;member:Member;refresh:()=>Promise<void>}){
-  const [panel,setPanel]=useQueryState("ouvrir",parseAsStringEnum<SettingsPanel>(["nom","photo","anniversaire","mot-de-passe","compte","habilitation",...administrationPanels]));
+export function TeamSettings({data,member,refresh,permissions}:{permissions:Permission[];data:TeamData;member:Member;refresh:()=>Promise<void>}){
+  const canEditPhoto=permissions.includes("photoShortcut");
+  const canEditSettings=permissions.includes("settingsShortcut");
+  const [requestedPanel,setPanel]=useQueryState("ouvrir",parseAsStringEnum<SettingsPanel>(["nom","photo","anniversaire","mot-de-passe","compte","habilitation",...administrationPanels]));
+  const panel=(requestedPanel==="photo"?canEditPhoto:canEditSettings)?requestedPanel:null;
   const close=()=>void setPanel(null);
   const finish=async(message:string,reload=true)=>{
     if(!panel)return;
@@ -187,10 +190,10 @@ export function TeamSettings({data,member,refresh}:{data:TeamData;member:Member;
   return <div className="grid w-full max-w-3xl gap-7" data-page="settings">
     <h1>Paramètres</h1>
     <SettingsGroup title="Mon compte">
-      {row("nom","Modifier mon nom",<IconUser/>,member.name)}
-      {row("photo","Photo de profil",<MemberAvatar person={profile} className="size-6"/>,profile.photo_version?"Photo ajoutée":"Aucune photo")}
-      {row("anniversaire","Mon anniversaire",<IconCake/>,birthday?`${birthday} · ${member.show_birthday?"Partagé":"Privé"}`:"À renseigner")}
-      {row("mot-de-passe","Changer le mot de passe",<IconLock/>)}
+      {canEditSettings&&row("nom","Modifier mon nom",<IconUser/>,member.name)}
+      {canEditPhoto&&row("photo","Photo de profil",<MemberAvatar person={profile} className="size-6"/>,profile.photo_version?"Photo ajoutée":"Aucune photo")}
+      {canEditSettings&&row("anniversaire","Mon anniversaire",<IconCake/>,birthday?`${birthday} · ${member.show_birthday?"Partagé":"Privé"}`:"À renseigner")}
+      {canEditSettings&&row("mot-de-passe","Changer le mot de passe",<IconLock/>)}
     </SettingsGroup>
     {!!member.director&&<SettingsGroup title="Administration de l’équipe">
       {row("reception","Réception des inscriptions",<IconInbox/>,`${openForms}/3 formulaires ouverts`)}

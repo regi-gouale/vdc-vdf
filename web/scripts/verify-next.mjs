@@ -308,6 +308,13 @@ try{
   assert.equal("notes" in await readCouple(camille),false);
   assert.equal((await call(couplePath+"/notes",{body:"Interdit",revision:tracking.revision+1},camille)).status,403);
   assert.equal((await call("/api/vdc/equipe/organigramme",{target:2,assignments:allPoles.map(pole=>({pole,role:pole==="Mariage"?"Référent":"Membre"}))},camille)).status,200);
+  // Exercise the two independent rights on a fixture account, then restore its access.
+  const beforePhotoCheck=await (await call("/api/vdc/espace",undefined,camille)).json();
+  for(const [right,status] of [["settingsShortcut",403],["photoShortcut",200]]){
+    assert.equal((await call("/api/vdc/equipe/permissions",{target:3,permissions:[right]},leslie)).status,200);
+    assert.equal((await call("/api/vdc/equipe/photo",{jpeg:null},camille)).status,status);
+  }
+  assert.equal((await call("/api/vdc/equipe/permissions",{target:3,permissions:beforePhotoCheck.permissions},leslie)).status,200);
   assert.equal((await call("/api/vdc/equipe/photo",{jpeg:null})).status,401);
   assert.equal((await call("/api/vdc/equipe/photo",{jpeg:null,target:3},leslie)).status,400);
   assert.equal((await call("/api/vdc/equipe/photo/3",{jpeg:null},leslie)).status,404);
