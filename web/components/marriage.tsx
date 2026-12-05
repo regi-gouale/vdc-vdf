@@ -151,9 +151,9 @@ export function Marriage({member,cases,register,refresh}:{member:Member;cases:Do
       <section aria-label="Couples" className="min-w-0 rounded-xl border bg-card p-2">
     <div className="mx-1 mb-3 min-w-0"><Field label="Formation"><FormSelect value={formation??""} onValueChange={value=>selectFormation(value||null)}
       options={[{value:"",label:"Toutes les formations"},...Array.from(new Set([...formations,...(formation?[formation]:[])])).map(name=>({value:name,label:name}))]}/></Field></div>
-      <div role="group" aria-label="Filtrer par parcours" className="mx-1 mb-2 grid grid-cols-3 rounded-lg bg-muted p-1">
+      <div role="group" aria-label="Filtrer par parcours" className="mx-1 mb-2 flex flex-wrap rounded-lg bg-muted p-1">
         {([null,"fiances","regularisation"] as const).map(kind=><Button key={kind??"tous"} size="sm"
-          variant="ghost" className="min-w-0 rounded-md px-1 text-muted-foreground aria-pressed:bg-background aria-pressed:font-semibold aria-pressed:text-foreground" aria-pressed={parcours===kind}
+          variant="ghost" className="min-w-max flex-1 gap-1 rounded-md px-2 text-muted-foreground aria-pressed:bg-background aria-pressed:font-semibold aria-pressed:text-foreground" aria-pressed={parcours===kind}
           aria-label={`${kind?programs[kind]:"Tous les parcours"} (${counts[kind??"tous"]})`} onClick={()=>void setParcours(kind)}>
           {kind?parcoursCodes[kind]:"Tous"} <span className="text-xs tabular-nums">({counts[kind??"tous"]})</span></Button>)}
       </div>
