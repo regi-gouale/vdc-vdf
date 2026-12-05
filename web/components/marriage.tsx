@@ -120,8 +120,11 @@ export function Marriage({member,cases,register,refresh}:{member:Member;cases:Do
     return()=>{live=false;};
   },[tab,reload]);
   const query=foldName(search);
-  const couples=cases.filter((r):r is DossierRow&{kind:MarriageKind}=>r.kind!=="enfants"
-    &&(!formation||r.formation===formation)&&(!parcours||r.kind===parcours)
+  const formationCouples=cases.filter((r):r is DossierRow&{kind:MarriageKind}=>r.kind!=="enfants"
+    &&(!formation||r.formation===formation));
+  const counts={fiances:0,regularisation:0,tous:formationCouples.length};
+  for(const couple of formationCouples)counts[couple.kind]++;
+  const couples=formationCouples.filter(r=>(!parcours||r.kind===parcours)
     &&foldName(r.title+" "+programs[r.kind]).includes(query));
   const row=couples.find(r=>r.id===selected)??couples[0];
   const nodes=row&&flows?.[row.kind].nodes;
@@ -151,8 +154,8 @@ export function Marriage({member,cases,register,refresh}:{member:Member;cases:Do
       <div role="group" aria-label="Filtrer par parcours" className="mx-1 mb-2 grid grid-cols-3 rounded-lg bg-muted p-1">
         {([null,"fiances","regularisation"] as const).map(kind=><Button key={kind??"tous"} size="sm"
           variant="ghost" className="min-w-0 rounded-md px-1 text-muted-foreground aria-pressed:bg-background aria-pressed:font-semibold aria-pressed:text-foreground" aria-pressed={parcours===kind}
-          aria-label={kind?programs[kind]:"Tous les parcours"} onClick={()=>void setParcours(kind)}>
-          {kind?parcoursCodes[kind]:"Tous"}</Button>)}
+          aria-label={`${kind?programs[kind]:"Tous les parcours"} (${counts[kind??"tous"]})`} onClick={()=>void setParcours(kind)}>
+          {kind?parcoursCodes[kind]:"Tous"} <span className="text-xs tabular-nums">({counts[kind??"tous"]})</span></Button>)}
       </div>
       <div className="relative m-1 mb-2"><IconSearch size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"/>
       <Input type="search" className="pl-9" aria-label="Rechercher un couple" placeholder="Nom du couple ou parcours…" value={search} onChange={e=>setSearch(e.target.value)}/></div>
