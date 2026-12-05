@@ -960,6 +960,13 @@ export async function verifyBrowser(base,password,readInvitation) {
     assert.equal(await collaborator.getByRole("button",{name:/^Droits des collaborateurs/}).count(),0);
     await audit(collaborator,"24-parametres-collaborateur-mobile");
     const changePhoto=collaborator.getByRole("button",{name:/^Photo de profil/});
+    assert.equal(await changePhoto.count(),0);
+    const currentRights=(await (await collaborator.request.get(base+"/api/vdc/espace")).json()).permissions;
+    const grantPhoto=await admin.request.post(base+"/api/vdc/equipe/permissions",{
+      headers:{Origin:base},data:{target:regularisationRefId,permissions:[...currentRights,"photoShortcut"]},
+    });
+    assert.equal(grantPhoto.status(),200);
+    await collaborator.reload();
     await changePhoto.click();
     const profilePhoto=collaborator.getByRole("dialog",{name:"Photo de profil",exact:true});
     await profilePhoto.getByLabel("Choisir une photo").setInputFiles(file);
