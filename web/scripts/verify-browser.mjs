@@ -568,13 +568,13 @@ export async function verifyBrowser(base,password,readInvitation) {
     await coaching.getByLabel("Retour du couple coach").fill("Premier échange réalisé.");
     await coaching.getByLabel("Prochaine action").fill("Fixer le prochain rendez-vous");
     await coaching.getByRole("button",{name:"Consigner le retour"}).tap();
-    await coaching.getByText("Premier échange réalisé.",{exact:true}).waitFor();
+    await coaching.getByRole("article").getByText("Premier échange réalisé.",{exact:true}).waitFor();
     await mobile.reload();
     await mobile.getByRole("button",{name:"Couples coachs",exact:true}).tap();
     await mobile.getByRole("button",{name:/^Couple témoin/}).tap();
     await coupleRow.getByText("Fixer le prochain rendez-vous").waitFor();
     await coupleRow.getByRole("button",{name:/Ouvrir/}).tap();
-    await coaching.getByText("Premier échange réalisé.",{exact:true}).waitFor();
+    await coaching.getByRole("article").getByText("Premier échange réalisé.",{exact:true}).waitFor();
     await coaching.getByRole("button",{name:"Fermer",exact:true}).tap();
     await mobile.getByRole("tab",{name:"Répertoire",exact:true}).tap();
 
