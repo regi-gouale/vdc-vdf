@@ -10,6 +10,9 @@ export function permitted(route:string,method:string) {
   if(route==="vdc/mariage/session")return method==="GET"||method==="POST";
   if(route==="vdc/invitation")return method==="POST";
   if(route==="health"||route==="vdc/espace")return method==="GET";
+  if(route==="vdc/repertoire-couples/coachs")return method==="POST";
+  if(route==="vdc/repertoire-couples/suivi")return method==="GET";
+  if(isRoute("vdc/repertoire-couples/suivi/[0-9a-f-]{36}",route))return method==="GET"||method==="POST";
   if(route==="vdc/repertoire-couples")return method==="GET"||method==="POST";
   if(isRoute("vdc/repertoire-couples/(?:import|[0-9a-f-]{36})",route))return method==="POST";
   if(isRoute(`vdc/inscriptions/${applicationKinds}`,route))return method==="GET"||method==="POST";

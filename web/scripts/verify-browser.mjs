@@ -336,6 +336,7 @@ export async function verifyBrowser(base,password,readInvitation) {
     assert.deepEqual(await childLead.getByRole("navigation",{name:"Navigation principale"}).getByRole("link").allTextContents(),["Tableau de bord","Mariage","Evènements"]);
     await childLead.getByRole("button",{name:"Fermer la navigation"}).click();
     assert.equal((await childLead.request.get(base+"/api/vdc/repertoire-couples")).status(),403);
+    assert.equal((await childLead.request.get(base+"/api/vdc/repertoire-couples/suivi")).status(),403);
     await childLead.goto(base+"/repertoire-couples/");
     await childLead.getByText("Votre compte n’a pas accès à ce pôle.").waitFor();
     await childLead.goto(base+"/enfants/?ceremonie=presentation-b");
@@ -534,6 +535,7 @@ export async function verifyBrowser(base,password,readInvitation) {
 
     await mobile.getByRole("button",{name:"Basculer la navigation"}).tap();
     await mobileSidebar.getByRole("link",{name:"Vie de couple",exact:true}).tap();
+    await mobile.getByRole("tab",{name:"Répertoire",exact:true}).tap();
     await mobile.getByRole("heading",{name:"Familles",exact:true}).waitFor();
     await mobile.getByRole("navigation",{name:"Pagination du répertoire"}).waitFor();
     await checkActionRows(mobile,2);
@@ -554,6 +556,27 @@ export async function verifyBrowser(base,password,readInvitation) {
     await edit.getByLabel("Prénoms des enfants").fill("Noé\nMarie\nInès");
     await edit.getByRole("button",{name:"Enregistrer",exact:true}).tap();
     await coupleRow.getByText("Noé, Marie, Inès",{exact:true}).waitFor();
+
+    await mobile.getByRole("tab",{name:"Suivi des couples"}).tap();
+    await mobile.getByRole("searchbox",{name:"Rechercher un couple coach"}).fill("");
+    await mobile.getByRole("button",{name:"Couples sans coach"}).tap();
+    await mobile.getByRole("searchbox",{name:"Rechercher un couple",exact:true}).fill("Gârnier");
+    await coupleRow.getByRole("button",{name:/Ouvrir/}).tap();
+    const coaching=mobile.getByRole("dialog",{name:/Gârnier/});
+    await coaching.getByLabel("Nom du couple coach").fill("Couple témoin");
+    await coaching.getByRole("button",{name:"Attribuer le couple coach"}).tap();
+    await coaching.getByLabel("Retour du couple coach").fill("Premier échange réalisé.");
+    await coaching.getByLabel("Prochaine action").fill("Fixer le prochain rendez-vous");
+    await coaching.getByRole("button",{name:"Consigner le retour"}).tap();
+    await coaching.getByText("Premier échange réalisé.",{exact:true}).waitFor();
+    await mobile.reload();
+    await mobile.getByRole("button",{name:"Couples coachs",exact:true}).tap();
+    await mobile.getByRole("button",{name:/^Couple témoin/}).tap();
+    await coupleRow.getByText("Fixer le prochain rendez-vous").waitFor();
+    await coupleRow.getByRole("button",{name:/Ouvrir/}).tap();
+    await coaching.getByText("Premier échange réalisé.",{exact:true}).waitFor();
+    await coaching.getByRole("button",{name:"Fermer",exact:true}).tap();
+    await mobile.getByRole("tab",{name:"Répertoire",exact:true}).tap();
 
     await mobile.getByRole("button",{name:"Importer Excel"}).tap();
     const importer=mobile.getByRole("dialog",{name:"Importer des couples"});

@@ -7,7 +7,7 @@ import {apply,caseDetail,intake,listCases,updateCase} from "./cases.ts";
 import {effectivePermissions,sections,caseSection, type Section} from "../lib/workspace-access.ts";
 import {all,HttpError,forbidden,jsonBody,missing,select} from "./lib.ts";
 import {readProfilePhoto,updateProfilePhoto} from "./profile-photo.ts";
-import {createCouple,directoryList,editCouple,importCouples} from "./couple-directory.ts";
+import {manageCoach,coachingRecord,createCouple,directoryList,editCouple,importCouples} from "./couple-directory.ts";
 import {team,teamUpdate} from "./team.ts";
 
 import {clientIpHeader,getRuntime} from "./runtime.ts";
@@ -71,8 +71,18 @@ export async function handleBusiness(req:Request,parts:string[]){
     if(parts[0]==="equipe"&&parts[1]==="organigramme"){if(!permissions.includes("teamShortcut"))throw forbidden();}
     if(parts[0]==="mariage"){requireSection("couples");if(parts[1]==="session")return respond(await marriageSession(db,current.id,url.searchParams,post?await jsonBody(req):null));return respond(await marriageFlow(db,current,parts,post?await jsonBody(req):null));}
     if(parts[0]==="equipe"&&parts[1]==="ceremonie")requireSection("enfants");
+    const canCoach=access.includes("repertoire-couples")&&(!!current.director||assignments.some(row=>row.pole==="Vie de couple"));
     if(parts[0]==="repertoire-couples"){
       requireSection("repertoire-couples");
+      if(parts[1]==="coachs"&&post){
+        if(!canCoach)throw forbidden();
+        return respond(await manageCoach(db,await jsonBody(req)));
+      }
+      if(parts[1]==="suivi"){
+        if(!canCoach)throw forbidden();
+        if(parts.length===2)return respond(await directoryList(db,url.searchParams,true));
+        return respond(await coachingRecord(db,parts[2],current.name,post?await jsonBody(req):undefined));
+      }
       if(parts.length===1&&!post)return respond(await directoryList(db,url.searchParams));
       if(parts.length===1){await createCouple(db,await jsonBody(req));return respond({ok:true},201);}
       if(parts.length===2&&parts[1]==="import"&&post)return respond(await importCouples(db,await jsonBody(req,2_000_000)));
@@ -86,7 +96,7 @@ export async function handleBusiness(req:Request,parts:string[]){
         current.director?select<{total:number}>(db,"SELECT count(*) AS total FROM couple_directory"):null]);
       const teamAccess=permissions.includes("teamShortcut");
       const needsRoster=teamAccess||access.some(key=>["couples","enfants"].includes(key));
-      return respond({member:current,access,permissions,openFormCount:access.includes("formulaires")?Object.values(data.intake).filter(Boolean).length:undefined,families:families?.total,cases:rows.filter(row=>access.includes(caseSection(row.kind))),
+      return respond({member:current,access,permissions,canCoach,openFormCount:access.includes("formulaires")?Object.values(data.intake).filter(Boolean).length:undefined,families:families?.total,cases:rows.filter(row=>access.includes(caseSection(row.kind))),
         team:{...data,people:needsRoster?data.people:data.people.filter(person=>person.id===current.id),
           assignments:teamAccess?data.assignments:[],birthdays:teamAccess||access.includes("equipe")?data.birthdays:[],
           intake:permissions.includes("formsShortcut")?data.intake:{fiances:false,regularisation:false,enfants:false},

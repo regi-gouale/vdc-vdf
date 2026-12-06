@@ -39,3 +39,6 @@ export function splitChildren(value:string){
 export function marriageYears(day:string,current=today()){
   return Math.floor(ageAt(day,current).months/12);
 }
+
+export type CoachFeedback={id:string;day:string;body:string;next_action:string;author:string;coach:string};
+export type CoachedCouple=DirectoryCouple & {coach:string;lastDay:string|null;nextAction:string|null};

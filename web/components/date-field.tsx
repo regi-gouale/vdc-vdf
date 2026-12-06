@@ -41,7 +41,7 @@ const localDate=(iso:string)=>parseISO(iso+"T12:00:00");
 const numericDate=(iso:string)=>format(localDate(iso),"dd/MM/yyyy");
 
 export function DateField({label,name,defaultValue="",min,max,required,onValueChange}:{
-  label:string;name:string;defaultValue?:string;min?:string;max?:string;required?:boolean;onValueChange?:(date:string)=>void;
+  label:string;name:string;defaultValue?:string;min?:string;max?:string;required?:boolean;onValueChange?:(date:string,input:string)=>void;
 }){
   const id=useId();
   const input=useRef<HTMLInputElement>(null);
@@ -69,7 +69,7 @@ export function DateField({label,name,defaultValue="",min,max,required,onValueCh
   function change(next:string){
     setText(next);
     const date=readDate(next);
-    onValueChange?.(date&&!(min&&date<min||max&&date>max)?date:"");
+    onValueChange?.(date&&!(min&&date<min||max&&date>max)?date:"",next);
   }
 
   return <Field className="gap-2">

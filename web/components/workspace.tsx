@@ -36,7 +36,7 @@ import {AppSidebar,workspaceLabels} from "./app-sidebar";
 
 export type TeamData={people:TeamPerson[];assignments:{member_id:number;name:string;pole:string;role:string}[];
   birthdays:Birthday[];ceremonies:Ceremony[];intake:Record<Kind,boolean>;hasPublicCeremony:boolean;manage:boolean;config:Settings|null};
-type Space={openFormCount?:number;permissions:Permission[];access:Section[];families?:number;member:Member;cases:DossierRow[];team:TeamData};
+type Space={canCoach:boolean;openFormCount?:number;permissions:Permission[];access:Section[];families?:number;member:Member;cases:DossierRow[];team:TeamData};
 function Brand(){
   return <Link href="/inscriptions/" className="public-brand">
     <span className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground"><IconHeartHandshake size={20}/></span>
@@ -160,7 +160,7 @@ function Internal({page,slug}:{page:string;slug?:string}){
           void setApplication(null);
         }}/>:page==="home"?<Home access={access} families={space.families??0} cases={cases} team={team} allCases={!!member.director} register={register}/>:
       page==="couples"?<Marriage member={member} cases={cases} refresh={refresh} register={register}/>:
-      page==="repertoire-couples"?<CoupleDirectory/>:
+      page==="repertoire-couples"?<CoupleDirectory memberId={member.id} canCoach={space.canCoach}/>:
       page==="enfants"?<Children cases={cases} team={team} member={member} refresh={refresh} register={id=>{void setCeremony(id);register("enfants");}}/>:
       pole==="formulaires"&&!permissions.includes("formsShortcut")?<Card className="panel"><h1>Admin et Com</h1><p>Formulaires ouverts aux inscriptions · {space.openFormCount}</p></Card>:
       pole==="equipe"&&!permissions.includes("teamShortcut")?<Card className="panel"><h1>Vie du département</h1><h2>Anniversaires à venir</h2><BirthdayList birthdays={team.birthdays}/></Card>:

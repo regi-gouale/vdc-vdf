@@ -221,6 +221,32 @@
   .dashboard-tasks .row-detail:nth-child(2) .cell-label { display: none; }
 }
 .responsive-table [data-slot=badge] { height: auto; max-width: 100%; white-space: normal; }
+/* Keep the coach name, caseload and secondary action on one readable row. */
+.coach-heading { align-items: center; margin-block-end: 1rem; }
+.coach-heading > button { min-height: 44px; }
+.coach-table-panel { box-shadow: none; gap: 1rem; }
+.coach-table-panel .responsive-table td { vertical-align: middle; }
+.coach-table-panel th:nth-child(2), .coach-table-panel .coach-count { text-align: center; }
+.coach-table-panel th:last-child, .coach-table-panel .coach-action { text-align: right; }
+.coach-table-panel .coach-count { font-variant-numeric: tabular-nums; }
+.coach-table-panel .coach-count-unit { display: none; }
+.coach-table-panel .coach-action button { color: var(--muted-foreground); min-height: 44px; }
+.coach-table-panel .coach-action button:is(:hover, :focus-visible) { color: var(--foreground); }
+.coach-table-panel td:first-child button { max-width: 100%; justify-content: flex-start; font-weight: 600; }
+@container workspace (max-width: 42rem) {
+  .coach-table-panel .responsive-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    border-top: 1px solid var(--border);
+    border-bottom: 0;
+    padding-block: .5rem;
+  }
+  .coach-table-panel .responsive-table td { padding: 0; }
+  .coach-table-panel .coach-count { grid-column: 1; text-align: left; color: var(--muted-foreground); }
+  .coach-table-panel .coach-count-unit { display: inline; }
+  .coach-table-panel .coach-action { grid-area: 1 / 2 / span 2; }
+}
 @media print {
   [data-slot=sidebar-wrapper] { display: block; }
   [data-slot=sidebar], .workspace-bar, .child-heading, [data-slot=tabs-list], .no-print { display: none !important; }
