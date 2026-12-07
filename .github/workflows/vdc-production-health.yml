@@ -28,7 +28,7 @@ jobs:
           VDC_APP_ORIGIN: ${{ vars.VDC_APP_ORIGIN }}
 
   retry-registration-mail:
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 2
     environment: vdc-production
