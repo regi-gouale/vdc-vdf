@@ -2,7 +2,8 @@ name: VDC VDF · Santé de production
 
 on:
   schedule:
-    - cron: "7,22,37,52 * * * *"
+    - cron: "17 8,20 * * *"
+      timezone: "Europe/Paris"
   workflow_dispatch:
 
 permissions:
